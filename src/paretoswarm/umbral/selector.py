@@ -1,5 +1,6 @@
 """Elección automática del umbral (algoritmo 4 de la tesis)."""
 
+import warnings
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -10,7 +11,7 @@ from ..ajuste import AjustadorGPD, AjustadorPSO
 from ..bondad import ResultadoPrueba, probar_ajuste
 from ..dependencia import maximos_independientes
 from ..distribuciones import GPD
-from ..excepciones import UmbralNoEncontradoError
+from ..excepciones import ConvergenciaWarning, DatosInsuficientesError
 
 
 @dataclass(frozen=True)
@@ -33,6 +34,15 @@ class ResultadoUmbral:
     intervalo: float
     incrementos: int
 
+    @property
+    def convergio(self) -> bool:
+        """Indica si los tests no rechazan el ajuste en el umbral elegido.
+
+        Si es ``False``, se agotaron los umbrales con datos suficientes y el
+        resultado es el mejor ajuste posible en el último de ellos.
+        """
+        return self.prueba.aprobada
+
 
 @dataclass(frozen=True)
 class SelectorUmbral:
@@ -41,6 +51,9 @@ class SelectorUmbral:
     Parte de un cuantil de los datos y sube de a un intervalo fijo hasta que
     los tests de Anderson-Darling y Cramér-von Mises no rechazan el ajuste.
 
+    Si subir más el umbral dejaría menos de ``min_excesos`` excesos, se queda
+    con el último umbral evaluado y emite una :class:`ConvergenciaWarning`.
+
     Attributes:
         distancia: Distancia mínima entre grupos independientes, en la unidad
             de ``tiempos`` (días si son fechas).
@@ -48,7 +61,9 @@ class SelectorUmbral:
         significacion: Nivel de significación α de los tests.
         divisiones: Partes en que se divide el rango entre el umbral inicial y
             el máximo para obtener el intervalo (100 en la ecuación 19).
-        min_excesos: Cantidad mínima de excesos independientes para ajustar.
+        min_excesos: Cantidad mínima de excesos independientes que debe
+            conservar el umbral al subir. El umbral inicial se evalúa siempre,
+            aunque tenga menos.
         ajustador: Método de ajuste de la GPD.
     """
 
@@ -56,7 +71,7 @@ class SelectorUmbral:
     cuantil_inicial: float = 0.9
     significacion: float = 0.25
     divisiones: int = 100
-    min_excesos: int = 10
+    min_excesos: int = 20
     ajustador: AjustadorGPD = field(default_factory=AjustadorPSO)
 
     def __post_init__(self) -> None:
@@ -85,34 +100,47 @@ class SelectorUmbral:
             Umbral elegido, distribución ajustada y detalle de los tests.
 
         Raises:
-            UmbralNoEncontradoError: Si se agotan los excesos disponibles sin
-                que ningún umbral supere los tests.
+            DatosInsuficientesError: Si no hay al menos dos excesos
+                independientes, el mínimo para ajustar los dos parámetros.
             ValueError: Si los datos o los tiempos no son válidos.
+
+        Warns:
+            ConvergenciaWarning: Si ningún umbral supera los tests y se
+                devuelve el último evaluado.
         """
         x = como_vector(datos)
         t = como_tiempos(tiempos, x.size)
         inicial = float(np.quantile(x, self.cuantil_inicial))
         intervalo = (float(x.max()) - inicial) / self.divisiones
+        ultimo: ResultadoUmbral | None = None
         for incrementos in range(self.divisiones):
             umbral = inicial + incrementos * intervalo
             maximos = maximos_independientes(x, umbral, self.distancia, t)
             # Al subir el umbral un grupo puede dividirse, así que tener pocos
             # excesos en este paso no impide que haya más en el siguiente.
-            if maximos.size < self.min_excesos:
+            minimo = 2 if incrementos == 0 else self.min_excesos
+            if maximos.size < minimo:
                 continue
             excesos = maximos - umbral
             distribucion = self.ajustador.ajustar(excesos).distribucion
-            prueba = probar_ajuste(excesos, distribucion, self.significacion)
-            if prueba.aprobada:
-                return ResultadoUmbral(
-                    umbral=umbral,
-                    distribucion=distribucion,
-                    prueba=prueba,
-                    cantidad_excesos=int(maximos.size),
-                    intervalo=intervalo,
-                    incrementos=incrementos,
-                )
-        raise UmbralNoEncontradoError(
-            f"Ningún umbral superó los tests con al menos {self.min_excesos} excesos "
-            "independientes. Probá con más datos o con una significación menor."
+            ultimo = ResultadoUmbral(
+                umbral=umbral,
+                distribucion=distribucion,
+                prueba=probar_ajuste(excesos, distribucion, self.significacion),
+                cantidad_excesos=int(maximos.size),
+                intervalo=intervalo,
+                incrementos=incrementos,
+            )
+            if ultimo.convergio:
+                return ultimo
+        if ultimo is None:
+            raise DatosInsuficientesError(
+                "Hacen falta al menos dos excesos independientes para ajustar la GPD."
+            )
+        warnings.warn(
+            "Ningún umbral superó los tests de ajuste. Se usa el último evaluado, "
+            f"{ultimo.umbral:.6g}, con {ultimo.cantidad_excesos} excesos independientes.",
+            ConvergenciaWarning,
+            stacklevel=2,
         )
+        return ultimo

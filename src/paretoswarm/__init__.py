@@ -24,7 +24,7 @@ Cada paso también puede usarse por separado:
 from .ajuste import AjustadorGPD, AjustadorPSO, ResultadoAjuste
 from .detector import DetectorExtremos
 from .distribuciones import GPD
-from .excepciones import DatosInsuficientesError, NoAjustadoError, UmbralNoEncontradoError
+from .excepciones import ConvergenciaWarning, DatosInsuficientesError, NoAjustadoError
 from .umbral import ResultadoUmbral, SelectorUmbral
 
 __version__ = "0.1.0"
@@ -32,6 +32,7 @@ __version__ = "0.1.0"
 __all__ = [
     "AjustadorGPD",
     "AjustadorPSO",
+    "ConvergenciaWarning",
     "DatosInsuficientesError",
     "DetectorExtremos",
     "GPD",
@@ -39,5 +40,4 @@ __all__ = [
     "ResultadoAjuste",
     "ResultadoUmbral",
     "SelectorUmbral",
-    "UmbralNoEncontradoError",
 ]

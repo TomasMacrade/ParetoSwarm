@@ -46,7 +46,8 @@ El modelo supone que la distribución no cambia en el tiempo. Si hay estacionali
 2. Agrupa los datos cercanos en el tiempo que superan el umbral y conserva el máximo de cada grupo.
 3. Ajusta una distribución generalizada de Pareto (GPD) a los excesos, con optimización por enjambre de partículas (PSO) en su variante *local best*.
 4. Evalúa el ajuste con los tests de Anderson-Darling y Cramér-von Mises. Si alguno lo rechaza, sube el umbral y vuelve al paso 2.
-5. Con el umbral elegido, busca el valor que se supera con la probabilidad pedida.
+5. Si subir más dejaría menos de 20 excesos independientes, se queda con el último umbral evaluado y avisa con una advertencia. `resultado_umbral_.convergio` indica si se superaron los tests.
+6. Con el umbral elegido, busca el valor que se supera con la probabilidad pedida.
 
 | Módulo | Contenido | Tesis |
 |---|---|---|
@@ -67,7 +68,7 @@ Este código es una reimplementación, no el original de 2023. Donde el texto y 
 - PSO comprueba las restricciones sobre la posición nueva de cada partícula, como dice el texto.
 - Los factores aleatorios de PSO se sortean en cada iteración, para cada partícula y parámetro.
 - Los valores críticos se calculan con la teoría asintótica, en lugar de leerse de la tabla de Choulakian y Stephens.
-- Se exige un mínimo de 10 excesos independientes para ajustar. Es configurable.
+- El umbral deja de subir si quedarían menos de 20 excesos independientes (`min_excesos`). En ese caso se usa el último umbral evaluado.
 
 ## Limitaciones
 

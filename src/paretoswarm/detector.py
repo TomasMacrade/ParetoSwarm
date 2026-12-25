@@ -38,7 +38,7 @@ class DetectorExtremos:
         separacion: int | None = None,
         cuantil_inicial: float = 0.9,
         significacion: float = 0.25,
-        min_excesos: int = 10,
+        min_excesos: int = 20,
         cola: Literal["superior", "inferior"] = "superior",
         ajustador: AjustadorGPD | None = None,
     ) -> None:
@@ -53,7 +53,9 @@ class DetectorExtremos:
                 redondeada hacia arriba.
             cuantil_inicial: Cuantil usado como primer umbral.
             significacion: Nivel de significación α de los tests.
-            min_excesos: Cantidad mínima de excesos independientes.
+            min_excesos: Cantidad mínima de excesos independientes que debe
+                conservar el umbral al subir. Si se llega a ese límite sin
+                superar los tests, se usa el último umbral evaluado.
             cola: ``"superior"`` para valores altos o ``"inferior"`` para bajos.
             ajustador: Método de ajuste de la GPD. Por defecto, PSO *lbest*.
 
@@ -91,8 +93,12 @@ class DetectorExtremos:
             El mismo detector, ya ajustado.
 
         Raises:
-            UmbralNoEncontradoError: Si ningún umbral supera los tests.
+            DatosInsuficientesError: Si hay menos de dos excesos independientes.
             ValueError: Si los datos o los tiempos no son válidos.
+
+        Warns:
+            ConvergenciaWarning: Si ningún umbral supera los tests. El detector
+                queda ajustado y ``resultado_umbral_.convergio`` es ``False``.
         """
         x = self._signo * como_vector(datos)
         resultado = self.selector.seleccionar(x, tiempos)
