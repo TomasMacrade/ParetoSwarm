@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "paretoswarm"
+version = "0.1.0"
+description = "Detección automática de valores extremos: POT, PSO lbest y tests de bondad de ajuste."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+authors = [{ name = "Tomás Macrade" }]
+dependencies = ["numpy>=1.24", "scipy>=1.10", "pyswarms>=1.3.0"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Natural Language :: Spanish",
+    "Topic :: Scientific/Engineering :: Mathematics",
+    "Typing :: Typed",
+]
+
+[project.urls]
+Repository = "https://github.com/TomasMacrade/ParetoSwarm"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+paretoswarm = ["py.typed"]
