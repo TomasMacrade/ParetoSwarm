@@ -205,3 +205,7 @@ La búsqueda de vecinos y la actualización de velocidades de PSO usan [`pyswarm
 ## Licencia
 
 El código se distribuye con la [licencia MIT](LICENSE). La licencia no incluye la tesis ([`docs/tesis.pdf`](docs/tesis.pdf)): © 2023 Tomás Macrade, todos los derechos reservados. Se puede leer y citar, pero no modificar ni redistribuir sin permiso.
+
+## Uso de IA
+
+El desarrollo del código y las pruebas se hizo con ayuda de Claude, de Anthropic.
