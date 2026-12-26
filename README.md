@@ -96,6 +96,12 @@ Este código es una reimplementación, no el original de 2023. Donde el texto y 
 
 Detalle: [`experimentos/umbral.ipynb`](experimentos/umbral.ipynb).
 
+### En contexto
+
+La tesis es de 2023. Frente a un método automático disponible en ese momento, el de Bader et al. (2018), ParetoSwarm es competitivo en estas pruebas.
+
+Después se publicó el de [Murphy, Tawn y Varty (2025)](https://doi.org/10.1080/00401706.2024.2421744), cuyo preprint es de octubre de 2023. En pruebas aparte, no incluidas en este repositorio, su método estimó mejor en los casos simulados de esos autores, sobre todo porque ahí la cola empieza mucho antes del cuantil 90 %. En las 18 series reales empataron cuando ambos buscaron desde el 90 %.
+
 ### Series cortas: equivale a una regla fija
 
 Con pocos datos el umbral no tiene margen para subir. Con temperaturas de siete ciudades, un modelo por mes y 9 años de ajuste, unos 279 datos, ParetoSwarm empata con el umbral fijo:
@@ -155,8 +161,9 @@ El método combina técnicas ya publicadas:
 - Huang, Y. et al. (2019). [Generalized Pareto Model Based on Particle Swarm Optimization for Anomaly Detection](https://doi.org/10.1109/ACCESS.2019.2957806). *IEEE Access*, 7. Ajuste de la GPD con PSO.
 - Coles, S. (2001). *An Introduction to Statistical Modeling of Extreme Values*. Springer. Teoría general y tratamiento de la dependencia.
 
-Trabajo relacionado, consultado para la tesis pero no citado en el texto:
+Trabajo relacionado, no citado en el texto de la tesis:
 
-- Bader, B., Yan, J. y Zhang, X. (2018). [Automated threshold selection for extreme value analysis via ordered goodness-of-fit tests](https://doi.org/10.1214/17-AOAS1092). *Annals of Applied Statistics*, 12(1). Corrige además por hacer varios tests seguidos.
+- Bader, B., Yan, J. y Zhang, X. (2018). [Automated threshold selection for extreme value analysis via ordered goodness-of-fit tests](https://doi.org/10.1214/17-AOAS1092). *Annals of Applied Statistics*, 12(1). Consultado para la tesis. Corrige además por hacer varios tests seguidos.
+- Murphy, C., Tawn, J. A. y Varty, Z. (2025). [Automated threshold selection and associated inference uncertainty for univariate extremes](https://doi.org/10.1080/00401706.2024.2421744). *Technometrics*, 67(2). Posterior a la tesis. Elige el umbral con remuestreo, sin tests.
 
 La búsqueda de vecinos y la actualización de velocidades de PSO usan [`pyswarms`](https://github.com/ljvmiranda921/pyswarms).
