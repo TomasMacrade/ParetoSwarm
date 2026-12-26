@@ -78,9 +78,21 @@ Este código es una reimplementación, no el original de 2023. Donde el texto y 
 
 ![Error en cuatro casos simulados](experimentos/resultados/umbral_casos.png)
 
-- **Simulaciones:** en tres casos diseñados para que la cola empiece por encima del cuantil 90 %, ParetoSwarm se equivoca entre 3 % y 10 %, y el umbral fijo del 90 %, entre 7 % y 133 %. En el caso de control, donde la regla ya es adecuada, rinden parecido.
-- **Datos reales:** en 18 series diarias de lluvia, temperatura y nivel del mar, con 30 años de ajuste, el error absoluto baja en las 18 frente al umbral fijo del 90 %: un 28 % en promedio. Frente a un umbral fijo del 95 % empata, pero no hizo falta saber de antemano que ese era un buen valor.
-- **Contra otro método automático:** el de Bader et al. (2018) también busca el umbral, y además corrige por hacer varios tests seguidos. Si ambos empiezan en el cuantil 90 %, empatan. Lo que marca la diferencia es buscar el umbral, más que la regla exacta para hacerlo.
+**Simulaciones.** En tres casos diseñados para que la cola empiece por encima del cuantil 90 %, ParetoSwarm se equivoca entre 3 % y 10 %, y el umbral fijo del 90 %, entre 7 % y 133 %. En el caso de control, donde la regla ya es adecuada, rinden parecido.
+
+**Datos reales.** Son 18 series diarias de lluvia, temperatura y nivel del mar, de al menos 50 años. Cada método ajusta con 30 años y se evalúa con los demás. La tabla compara el error absoluto de ParetoSwarm con el de cada alternativa al estimar el valor que se supera 1 de cada 1000 días:
+
+| Alternativa | Series donde ParetoSwarm se equivoca menos | Cambio medio del error |
+|---|---|---|
+| Umbral fijo en el cuantil 80 % | 18 de 18 | -53 % |
+| Umbral fijo en el cuantil 90 % | 18 de 18 | -29 % |
+| Umbral fijo en el cuantil 95 % | 8 de 18 | +2 % |
+| Bader et al. (2018), desde el 75 % | 12 de 18 | -15 % |
+| Bader et al. (2018), desde el 90 % | 10 de 18 | +3 % |
+
+- **Mejora a las reglas de 80 % y 90 % en todas las series.** Con el 95 % empata, pero no hizo falta saber de antemano que ese era un buen valor.
+- **Rinde como otro método automático ya publicado.** El de Bader et al. también busca el umbral, y además corrige por hacer varios tests seguidos. Si ambos empiezan en el cuantil 90 %, empatan: importa más buscar el umbral que la regla exacta para hacerlo.
+- **La mejora depende de cómo se mida.** Con la pérdida de cuantil, la ventaja sobre el umbral fijo del 90 % es de 1,2 %.
 
 Detalle: [`experimentos/umbral.ipynb`](experimentos/umbral.ipynb).
 
