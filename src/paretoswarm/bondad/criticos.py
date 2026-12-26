@@ -46,6 +46,22 @@ def valores_criticos(xi: float, significacion: float) -> tuple[float, float]:
     return _criticos(round(float(np.clip(xi, XI_MIN, XI_MAX)), 2), float(significacion))
 
 
+def valores_p(xi: float, a2: float, w2: float) -> tuple[float, float]:
+    """Calcula los valores p de ambos tests.
+
+    Args:
+        xi: Parámetro de forma estimado. Se trata igual que en
+            :func:`valores_criticos`.
+        a2: Estadístico de Anderson-Darling.
+        w2: Estadístico de Cramér-von Mises.
+
+    Returns:
+        Par ``(valor p de A², valor p de W²)``, ambos entre 0 y 1.
+    """
+    autovalores_a, autovalores_w = _autovalores(round(float(np.clip(xi, XI_MIN, XI_MAX)), 2))
+    return _valor_p(a2, autovalores_a), _valor_p(w2, autovalores_w)
+
+
 @lru_cache(maxsize=1024)
 def _criticos(xi: float, significacion: float) -> tuple[float, float]:
     """Versión con memoria de :func:`valores_criticos`.
@@ -126,6 +142,24 @@ def _cuantil(autovalores: NDArray[np.float64], significacion: float) -> float:
         lambda q: _supervivencia_imhof(q, pesos) - significacion, inferior, superior, xtol=1e-6
     )
     return float(raiz) * escala + resto
+
+
+def _valor_p(estadistico: float, autovalores: NDArray[np.float64]) -> float:
+    """Calcula la probabilidad de superar un estadístico si la GPD es correcta.
+
+    Args:
+        estadistico: Valor observado.
+        autovalores: Pesos de la suma de χ², de mayor a menor.
+
+    Returns:
+        Valor p, entre 0 y 1.
+    """
+    principales = autovalores[:_AUTOVALORES]
+    escala = float(principales[0])
+    q = (estadistico - float(autovalores[_AUTOVALORES:].sum())) / escala
+    if q <= 0:
+        return 1.0
+    return float(np.clip(_supervivencia_imhof(q, principales / escala), 0.0, 1.0))
 
 
 def _supervivencia_imhof(q: float, pesos: NDArray[np.float64]) -> float:

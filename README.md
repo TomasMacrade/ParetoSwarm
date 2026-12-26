@@ -80,6 +80,7 @@ Este código es una reimplementación, no el original de 2023. Donde el texto y 
 
 - **Simulaciones:** en tres casos diseñados para que la cola empiece por encima del cuantil 90 %, ParetoSwarm se equivoca entre 3 % y 10 %, y el umbral fijo del 90 %, entre 7 % y 133 %. En el caso de control, donde la regla ya es adecuada, rinden parecido.
 - **Datos reales:** en 18 series diarias de lluvia, temperatura y nivel del mar, con 30 años de ajuste, el error absoluto baja en las 18 frente al umbral fijo del 90 %: un 28 % en promedio. Frente a un umbral fijo del 95 % empata, pero no hizo falta saber de antemano que ese era un buen valor.
+- **Contra otro método automático:** el de Bader et al. (2018) también busca el umbral, y además corrige por hacer varios tests seguidos. Si ambos empiezan en el cuantil 90 %, empatan. Lo que marca la diferencia es buscar el umbral, más que la regla exacta para hacerlo.
 
 Detalle: [`experimentos/umbral.ipynb`](experimentos/umbral.ipynb).
 
@@ -119,7 +120,7 @@ Los datos se descargan al ejecutar las pruebas; no están incluidos en el reposi
 ## Limitaciones
 
 - Con pocos excesos no mejora a un umbral fijo.
-- No se comparó con otros métodos de elección automática del umbral, como el de Bader et al.
+- Se detiene en el primer umbral que pasa los tests, sin corregir por haber probado varios.
 - No calcula intervalos de confianza. Con pocos excesos, la incertidumbre puede ser grande.
 - Que los tests no rechacen el ajuste no demuestra que sea bueno, sobre todo con pocos datos.
 - No incluye los datos de ACUMAR ni reproduce los resultados de la tesis.

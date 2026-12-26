@@ -1,8 +1,9 @@
 """Prueba cuándo conviene buscar el umbral en lugar de fijarlo.
 
 Compara ParetoSwarm con un POT de umbral fijo en los cuantiles 80, 90 y 95 %,
-siempre con el mismo ajuste (PSO), para aislar el efecto del umbral. Los
-resultados se analizan en ``umbral.ipynb``.
+siempre con el mismo ajuste (PSO), para aislar el efecto del umbral. También
+lo compara con otro método de búsqueda automática, el de Bader, Yan y Zhang
+(2018). Los resultados se analizan en ``umbral.ipynb``.
 
 Para regenerarlos desde la raíz del repositorio::
 
@@ -21,8 +22,9 @@ import pandas as pd
 from numpy.typing import NDArray
 from scipy import stats
 
-from comparacion import CARPETA, RESULTADOS, cargar_temperaturas
+from comparacion import CARPETA, RESULTADOS, AjustadorScipy, cargar_temperaturas
 from paretoswarm import GPD, AjustadorPSO, SelectorUmbral
+from paretoswarm.bondad import anderson_darling, valores_p
 from paretoswarm.dependencia import maximos_independientes, probabilidad_no_excedencia
 
 URL_LLUVIA = (
@@ -125,9 +127,53 @@ def umbral_automatico(x: Serie, t: Serie, cuantil: float) -> Modelo:
     return _modelo(x, r.umbral, r.distribucion, r.convergio)
 
 
+def umbral_bader(x: Serie, t: Serie, cuantil: float) -> Modelo:
+    """Elige el umbral con el método de Bader, Yan y Zhang (2018).
+
+    Aplica el test de Anderson-Darling a los candidatos del artículo, del
+    cuantil 75 % al 99,5 %, y descarta los primeros *k* según la regla
+    *ForwardStop*, que controla la tasa de falsos descubrimientos al 5 %. Usa el
+    primer umbral no descartado.
+
+    Diferencias con el artículo: se conservan los máximos de cada grupo, igual
+    que en los demás métodos, se omiten los candidatos con menos de 20 excesos
+    y, si todos se descartan, se usa el último en lugar de no dar resultado.
+
+    Args:
+        x: Datos de ajuste.
+        t: Instantes, en días.
+        cuantil: Se omiten los candidatos menores a este cuantil.
+
+    Returns:
+        Modelo de la cola.
+    """
+    grilla = np.concatenate((np.arange(75, 97, 2), np.arange(970, 996) / 10)) / 100
+    umbrales = np.unique(np.quantile(x, np.unique(np.append(grilla[grilla > cuantil], cuantil))))
+    ajustes: list[tuple[float, GPD]] = []
+    p_valores: list[float] = []
+    for u in umbrales:
+        excesos = maximos_independientes(x, float(u), DISTANCIA, t) - u
+        if excesos.size < 20:
+            continue
+        with warnings.catch_warnings(), np.errstate(all="ignore"):
+            warnings.simplefilter("ignore")
+            gpd = AjustadorScipy().ajustar(excesos).distribucion
+        ajustes.append((float(u), gpd))
+        p_valores.append(valores_p(gpd.xi, anderson_darling(excesos, gpd), 0.0)[0])
+    p = np.minimum(p_valores, 1 - 1e-12)
+    forward_stop = np.cumsum(-np.log1p(-p)) / np.arange(1, p.size + 1)
+    rechazados = np.flatnonzero(forward_stop <= 0.05)
+    elegido = int(rechazados[-1]) + 1 if rechazados.size else 0
+    convergio = elegido < len(ajustes)
+    u, gpd = ajustes[min(elegido, len(ajustes) - 1)]
+    return _modelo(x, u, gpd, convergio)
+
+
 METODOS: dict[str, tuple[Callable[[Serie, Serie, float], Modelo], float]] = {
     "ParetoSwarm desde 80 %": (umbral_automatico, 0.8),
     "ParetoSwarm desde 90 %": (umbral_automatico, 0.9),
+    "Bader et al.": (umbral_bader, 0.75),
+    "Bader et al. desde 90 %": (umbral_bader, 0.9),
     "Umbral fijo 80 %": (umbral_fijo, 0.8),
     "Umbral fijo 90 %": (umbral_fijo, 0.9),
     "Umbral fijo 95 %": (umbral_fijo, 0.95),
