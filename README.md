@@ -70,13 +70,22 @@ Este código es una reimplementación, no el original de 2023. Donde el texto y 
 - Los valores críticos se calculan con la teoría asintótica, en lugar de leerse de la tabla de Choulakian y Stephens.
 - El umbral deja de subir si quedarían menos de 20 excesos independientes (`min_excesos`). Si no se superaron los tests, se usa el inicial.
 
-## Comparación con otros métodos
+## ¿Cuándo conviene usarlo?
 
-**En las pruebas hechas, ParetoSwarm rinde prácticamente igual que el POT clásico con umbral fijo; no mejor.**
+**Cuando hay muchos datos y no se sabe dónde empieza la cola.** Lo habitual es fijar el umbral con una regla, como el cuantil 90 %. Si la cola empieza más arriba, esa regla puede fallar mucho; ParetoSwarm sube el umbral hasta encontrarla.
 
-Probé los métodos con temperaturas diarias de siete ciudades de Australia, casi todas desde 1910. Cada modelo mensual se ajusta con 9 años al azar y se evalúa con todos los demás: 1680 pruebas por método.
+### Series largas: buscar el umbral ayuda
 
-![Error de cada método](experimentos/resultados/error_temperaturas.png)
+![Error en cuatro casos simulados](experimentos/resultados/umbral_casos.png)
+
+- **Simulaciones:** en tres casos diseñados para que la cola empiece por encima del cuantil 90 %, ParetoSwarm se equivoca entre 3 % y 10 %, y el umbral fijo del 90 %, entre 7 % y 133 %. En el caso de control, donde la regla ya es adecuada, rinden parecido.
+- **Datos reales:** en 18 series diarias de lluvia, temperatura y nivel del mar, con 30 años de ajuste, el error absoluto baja en las 18 frente al umbral fijo del 90 %: un 28 % en promedio. Frente a un umbral fijo del 95 % empata, pero no hizo falta saber de antemano que ese era un buen valor.
+
+Detalle: [`experimentos/umbral.ipynb`](experimentos/umbral.ipynb).
+
+### Series cortas: equivale a una regla fija
+
+Con pocos datos el umbral no tiene margen para subir. Con temperaturas de siete ciudades, un modelo por mes y 9 años de ajuste, unos 279 datos, ParetoSwarm empata con el umbral fijo:
 
 | Método | Error absoluto mediano (°C) | Error mediano (°C) | Errores de más de 10 °C |
 |---|---|---|---|
@@ -89,25 +98,28 @@ Probé los métodos con temperaturas diarias de siete ciudades de Australia, cas
 | Distribución normal | 1,48 | 0,30 | 0 |
 | Cuantil empírico | 1,06 | -0,90 | 0 |
 
-- **Umbral automático:** no mejoró la estimación. Con 9 años casi nunca llega a subir; con 30 años sube en el 36 % de los casos, pero el error no baja.
-- **Umbral inicial:** empezar en el cuantil 80 % en lugar del 90 % tampoco mejoró los resultados de forma consistente.
-- **PSO:** respeta siempre ξ ≥ -1. Con 15 excesos, SciPy no lo hace en entre el 8 % y el 42 % de las muestras simuladas, según ξ. A cambio, PSO es entre 3 y 6 veces más lento.
-- **Convergencia:** superar los tests no garantiza una buena estimación.
+En muestras chicas, PSO tiene una ventaja sobre SciPy: respeta siempre ξ ≥ -1. Con 15 excesos, SciPy no lo hace en entre el 8 % y el 42 % de las muestras simuladas, según ξ. Eso no cambió la precisión final, y PSO es entre 3 y 6 veces más lento.
 
-El detalle, las series simuladas y las limitaciones están en [`experimentos/comparacion.ipynb`](experimentos/comparacion.ipynb). Para repetir las pruebas, que tardan unos 15 minutos:
+Detalle: [`experimentos/comparacion.ipynb`](experimentos/comparacion.ipynb).
+
+### Repetir las pruebas
+
+Tardan cerca de una hora en total.
 
 ```bash
 git clone https://github.com/TomasMacrade/ParetoSwarm.git
 cd ParetoSwarm
 pip install -e ".[experimentos]"
+python experimentos/umbral.py
 python experimentos/comparacion.py
 ```
 
-Datos: Oficina de Meteorología de Australia (BoM), recopilados por [TidyTuesday](https://github.com/rfordatascience/tidytuesday/tree/main/data/2020/2020-01-07). Se descargan al ejecutar las pruebas; no están incluidos en el repositorio.
+Los datos se descargan al ejecutar las pruebas; no están incluidos en el repositorio. Provienen de la Oficina de Meteorología de Australia, recopilados por [TidyTuesday](https://github.com/rfordatascience/tidytuesday/tree/main/data/2020/2020-01-07), y de la serie de The Battery, Nueva York, de los ejemplos de [`pyextremes`](https://github.com/georgebv/pyextremes-notebooks).
 
 ## Limitaciones
 
-- No mostró ventajas de precisión sobre un POT con umbral fijo, y no se comparó con el método de Bader et al.
+- Con pocos excesos no mejora a un umbral fijo.
+- No se comparó con otros métodos de elección automática del umbral, como el de Bader et al.
 - No calcula intervalos de confianza. Con pocos excesos, la incertidumbre puede ser grande.
 - Que los tests no rechacen el ajuste no demuestra que sea bueno, sobre todo con pocos datos.
 - No incluye los datos de ACUMAR ni reproduce los resultados de la tesis.
