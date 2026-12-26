@@ -26,7 +26,7 @@ from scipy import stats
 
 from comun import CARPETA, RESULTADOS
 from paretoswarm import GPD
-from paretoswarm.dependencia import maximos_independientes
+from paretoswarm.dependence import cluster_maxima
 from umbral import (
     DISTANCIA,
     Metodos,
@@ -180,7 +180,7 @@ def umbral_murphy(
     p = np.arange(1, 501) / 501
     mejor: tuple[float, float, Serie] | None = None
     for u in np.unique(np.quantile(x, grilla)):
-        excesos = maximos_independientes(x, float(u), distancia, t) - u
+        excesos = cluster_maxima(x, float(u), distancia, t) - u
         if excesos.size < 20:
             continue
         remuestras = rng.choice(excesos, (100, excesos.size))

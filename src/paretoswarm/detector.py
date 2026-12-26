@@ -1,209 +1,210 @@
-"""Algoritmo final de detección de valores extremos (sección 5.1)."""
+"""Final extreme value detection algorithm (section 5.1)."""
 
 from typing import Literal
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
-from ._validacion import como_vector, validar_probabilidad
-from .ajuste import AjustadorGPD, AjustadorPSO
-from .dependencia import probabilidad_no_excedencia
-from .excepciones import NoAjustadoError
-from .umbral import Agrupar, ResultadoUmbral, SelectorUmbral
+from ._validation import as_vector, validate_probability
+from .dependence import non_exceedance_probability
+from .exceptions import NotFittedError
+from .fitting import GPDFitter, PSOFitter
+from .threshold import Decluster, ThresholdResult, ThresholdSelector
 
 
-class DetectorExtremos:
-    """Halla el valor que se supera con una probabilidad dada.
+class ExtremeDetector:
+    """Find the value that is exceeded with a given probability.
 
-    Primero elige el umbral *u* y ajusta una GPD a los excesos. Después sube
-    desde *u*, de a un intervalo, hasta que la probabilidad de superar el
-    valor es menor o igual que ``probabilidad``. Los datos más allá de ese
-    valor se consideran extremos.
+    It first chooses the threshold *u* and fits a GPD to the excesses. Then it
+    goes up from *u*, one step at a time, until the probability of exceeding
+    the value is less than or equal to ``probability``. Data beyond that value
+    are considered extreme.
 
-    Los valores por defecto son los usados en la sección 5.2.
+    The default values are those of section 5.2, except for ``decluster``: to
+    reproduce the thesis, use ``decluster="always"``.
 
     Attributes:
-        resultado_umbral_: Umbral *u*, GPD ajustada y tests. Existe después de
-            llamar a :meth:`ajustar`. Con ``cola="inferior"`` está expresado
-            sobre los datos con el signo cambiado.
-        probabilidad_umbral_: Estimación de P(X ≤ u) sobre esos mismos datos.
-        umbral_extremo_: Valor a partir del cual un dato es extremo, en la
-            escala original de los datos.
+        threshold_result_: Threshold *u*, fitted GPD and tests. Available
+            after calling :meth:`fit`. With ``tail="lower"`` it refers to the
+            data with the sign flipped.
+        threshold_probability_: Estimate of P(X ≤ u) on those same data.
+        extreme_threshold_: Value beyond which a point is extreme, in the
+            original scale of the data.
     """
 
     def __init__(
         self,
-        probabilidad: float = 0.001,
-        distancia: float = 4,
-        separacion: int | None = None,
-        cuantil_inicial: float = 0.9,
-        significacion: float = 0.25,
-        min_excesos: int = 20,
-        cola: Literal["superior", "inferior"] = "superior",
-        ajustador: AjustadorGPD | None = None,
-        agrupar: Agrupar = "siempre",
+        probability: float = 0.001,
+        distance: float = 4,
+        spacing: int | None = None,
+        initial_quantile: float = 0.9,
+        significance: float = 0.25,
+        min_excesses: int = 20,
+        tail: Literal["upper", "lower"] = "upper",
+        fitter: GPDFitter | None = None,
+        decluster: Decluster = "tests",
     ) -> None:
-        """Configura el detector.
+        """Configure the detector.
 
         Args:
-            probabilidad: Probabilidad p̂ de que un dato sea extremo.
-            distancia: Distancia mínima entre grupos independientes, en la
-                unidad de ``tiempos`` (días si son fechas). Sección 2.3.
-            separacion: Posiciones entre datos al estimar la probabilidad del
-                umbral (sección 2.4). Si se omite, se usa ``distancia``
-                redondeada hacia arriba.
-            cuantil_inicial: Cuantil usado como primer umbral.
-            significacion: Nivel de significación α de los tests.
-            min_excesos: Cantidad mínima de excesos independientes que debe
-                conservar el umbral al subir. Si se llega a ese límite sin
-                superar los tests, se vuelve al umbral inicial.
-            cola: ``"superior"`` para valores altos o ``"inferior"`` para bajos.
-            ajustador: Método de ajuste de la GPD. Por defecto, PSO *lbest*.
-            agrupar: Dónde se conserva solo el máximo de cada grupo de datos
-                cercanos: ``"siempre"``, como en la tesis; ``"tests"``, solo
-                para elegir el umbral, con todos los excesos en el ajuste
-                final; o ``"nunca"``, para datos independientes.
+            probability: Probability p̂ that a point is extreme.
+            distance: Minimum distance between independent clusters, in the
+                unit of ``times`` (days for dates). Section 2.3.
+            spacing: Positions between points when estimating the probability
+                of the threshold (section 2.4). If omitted, ``distance``
+                rounded up is used.
+            initial_quantile: Quantile used as the first threshold.
+            significance: Significance level α of the tests.
+            min_excesses: Minimum number of excesses used in the tests that
+                the threshold must keep as it rises. If that limit is reached
+                without passing the tests, the initial threshold is used.
+            tail: ``"upper"`` for high values or ``"lower"`` for low ones.
+            fitter: Method used to fit the GPD. By default, *lbest* PSO.
+            decluster: Where only the maximum of each cluster of nearby points
+                is kept: ``"tests"``, only to choose the threshold, with all
+                the excesses in the final fit; ``"always"``, as in the thesis;
+                or ``"never"``, for independent data.
 
         Raises:
-            ValueError: Si algún parámetro está fuera de su rango.
+            ValueError: If any parameter is out of range.
         """
-        if cola not in ("superior", "inferior"):
-            raise ValueError('cola debe ser "superior" o "inferior".')
-        self.probabilidad = validar_probabilidad(probabilidad, "probabilidad")
-        self.cola = cola
-        self.selector = SelectorUmbral(
-            distancia=distancia,
-            cuantil_inicial=cuantil_inicial,
-            significacion=significacion,
-            min_excesos=min_excesos,
-            ajustador=AjustadorPSO() if ajustador is None else ajustador,
-            agrupar=agrupar,
+        if tail not in ("upper", "lower"):
+            raise ValueError('tail must be "upper" or "lower".')
+        self.probability = validate_probability(probability, "probability")
+        self.tail = tail
+        self.selector = ThresholdSelector(
+            distance=distance,
+            initial_quantile=initial_quantile,
+            significance=significance,
+            min_excesses=min_excesses,
+            fitter=PSOFitter() if fitter is None else fitter,
+            decluster=decluster,
         )
-        self.separacion = int(np.ceil(distancia)) if separacion is None else separacion
-        if self.separacion < 1:
-            raise ValueError("separacion debe ser al menos 1.")
-        self._signo = 1.0 if cola == "superior" else -1.0
-        self._resultado: ResultadoUmbral | None = None
-        self._probabilidad_umbral = float("nan")
-        self._umbral_extremo = float("nan")
+        self.spacing = int(np.ceil(distance)) if spacing is None else spacing
+        if self.spacing < 1:
+            raise ValueError("spacing must be at least 1.")
+        self._sign = 1.0 if tail == "upper" else -1.0
+        self._result: ThresholdResult | None = None
+        self._threshold_probability = float("nan")
+        self._extreme_threshold = float("nan")
 
-    def ajustar(self, datos: ArrayLike, tiempos: ArrayLike | None = None) -> "DetectorExtremos":
-        """Ejecuta el algoritmo completo sobre una serie.
+    def fit(self, data: ArrayLike, times: ArrayLike | None = None) -> "ExtremeDetector":
+        """Run the full algorithm on a series.
 
         Args:
-            datos: Observaciones en orden temporal, sin valores faltantes.
-            tiempos: Fecha o instante de cada dato. Conviene indicarlo si la
-                serie tiene huecos. Si se omite, se usa la posición.
+            data: Observations in time order, without missing values.
+            times: Date or time of each point. It should be given if the
+                series has gaps. If omitted, the position is used.
 
         Returns:
-            El mismo detector, ya ajustado.
+            The same detector, now fitted.
 
         Raises:
-            DatosInsuficientesError: Si hay menos de dos excesos independientes.
-            ValueError: Si los datos o los tiempos no son válidos.
+            InsufficientDataError: If there are fewer than two independent
+                excesses.
+            ValueError: If the data or the times are not valid.
 
         Warns:
-            ConvergenciaWarning: Si ningún umbral supera los tests. El detector
-                queda ajustado y ``resultado_umbral_.convergio`` es ``False``.
+            ConvergenceWarning: If no threshold passes the tests. The detector
+                is still fitted and ``threshold_result_.converged`` is
+                ``False``.
         """
-        x = self._signo * como_vector(datos)
-        resultado = self.selector.seleccionar(x, tiempos)
-        self._probabilidad_umbral = probabilidad_no_excedencia(
-            x, resultado.umbral, self.separacion
-        )
-        self._resultado = resultado
-        self._umbral_extremo = self._signo * self._buscar_valor(resultado)
+        x = self._sign * as_vector(data)
+        result = self.selector.select(x, times)
+        self._threshold_probability = non_exceedance_probability(x, result.threshold, self.spacing)
+        self._result = result
+        self._extreme_threshold = self._sign * self._find_value(result)
         return self
 
-    def probabilidad_extremo(self, valores: ArrayLike) -> NDArray[np.float64]:
-        """Calcula la probabilidad de observar algo más extremo que cada valor.
+    def exceedance_probability(self, values: ArrayLike) -> NDArray[np.float64]:
+        """Compute the probability of observing something beyond each value.
 
-        Usa la ecuación 9, válida solo más allá del umbral *u*.
+        Uses equation 9, which is only valid beyond the threshold *u*.
 
         Args:
-            valores: Valores en la escala original de los datos.
+            values: Values in the original scale of the data.
 
         Returns:
-            Probabilidades, o NaN en los valores que no superan *u*.
+            Probabilities, or NaN for values that do not reach *u*.
 
         Raises:
-            NoAjustadoError: Si todavía no se llamó a :meth:`ajustar`.
+            NotFittedError: If :meth:`fit` has not been called yet.
         """
-        resultado = self.resultado_umbral_
-        y = self._signo * np.asarray(valores, dtype=np.float64) - resultado.umbral
-        cola = (1.0 - self._probabilidad_umbral) * resultado.distribucion.supervivencia(y)
-        return np.where(y >= 0, cola, np.nan)
+        result = self.threshold_result_
+        y = self._sign * np.asarray(values, dtype=np.float64) - result.threshold
+        tail = (1.0 - self._threshold_probability) * result.distribution.sf(y)
+        return np.where(y >= 0, tail, np.nan)
 
-    def predecir(self, datos: ArrayLike) -> NDArray[np.bool_]:
-        """Indica qué datos son extremos.
+    def predict(self, data: ArrayLike) -> NDArray[np.bool_]:
+        """Tell which points are extreme.
 
         Args:
-            datos: Valores en la escala original.
+            data: Values in the original scale.
 
         Returns:
-            ``True`` en cada dato que está más allá de ``umbral_extremo_``.
+            ``True`` for each point beyond ``extreme_threshold_``.
 
         Raises:
-            NoAjustadoError: Si todavía no se llamó a :meth:`ajustar`.
+            NotFittedError: If :meth:`fit` has not been called yet.
         """
-        limite = self._signo * self.umbral_extremo_
-        return self._signo * np.asarray(datos, dtype=np.float64) > limite
+        limit = self._sign * self.extreme_threshold_
+        return self._sign * np.asarray(data, dtype=np.float64) > limit
 
     @property
-    def resultado_umbral_(self) -> ResultadoUmbral:
-        """Umbral *u*, GPD ajustada y resultado de los tests."""
-        if self._resultado is None:
-            raise NoAjustadoError("Primero hay que llamar a ajustar().")
-        return self._resultado
+    def threshold_result_(self) -> ThresholdResult:
+        """Threshold *u*, fitted GPD and result of the tests."""
+        if self._result is None:
+            raise NotFittedError("Call fit() first.")
+        return self._result
 
     @property
-    def probabilidad_umbral_(self) -> float:
-        """Estimación de P(X ≤ u)."""
-        self.resultado_umbral_  # comprueba que esté ajustado
-        return self._probabilidad_umbral
+    def threshold_probability_(self) -> float:
+        """Estimate of P(X ≤ u)."""
+        self.threshold_result_  # checks that it is fitted
+        return self._threshold_probability
 
     @property
-    def umbral_extremo_(self) -> float:
-        """Valor a partir del cual un dato se considera extremo."""
-        self.resultado_umbral_  # comprueba que esté ajustado
-        return self._umbral_extremo
+    def extreme_threshold_(self) -> float:
+        """Value beyond which a point is considered extreme."""
+        self.threshold_result_  # checks that it is fitted
+        return self._extreme_threshold
 
-    def _buscar_valor(self, resultado: ResultadoUmbral) -> float:
-        """Busca v = u + k·c con P(X > v) ≤ p̂ y el menor k posible.
+    def _find_value(self, result: ThresholdResult) -> float:
+        """Find v = u + k·c with P(X > v) ≤ p̂ and the smallest possible k.
 
-        Usa como paso *c* el intervalo del selector (pasos 7 y 8). La búsqueda
-        duplica k y después biseca: da lo mismo que avanzar de a uno, pero
-        termina rápido aunque la cola sea pesada.
+        The step *c* is that of the selector (steps 7 and 8). The search
+        doubles k and then bisects: it gives the same value as going up one
+        step at a time, but finishes quickly even if the tail is heavy.
 
         Args:
-            resultado: Umbral elegido y GPD ajustada.
+            result: Chosen threshold and fitted GPD.
 
         Returns:
-            Valor *v*, en la escala con la que trabaja el selector.
+            Value *v*, in the scale used by the selector.
         """
-        prob_superar_u = 1.0 - self._probabilidad_umbral
+        prob_above_u = 1.0 - self._threshold_probability
 
-        def cumple(k: int) -> bool:
-            """Indica si P(X > u + k·c) ≤ p̂.
+        def is_rare_enough(k: int) -> bool:
+            """Tell whether P(X > u + k·c) ≤ p̂.
 
             Args:
-                k: Cantidad de intervalos sobre el umbral.
+                k: Number of steps above the threshold.
 
             Returns:
-                ``True`` si la probabilidad ya es lo bastante baja.
+                ``True`` if the probability is already low enough.
             """
-            cola = resultado.distribucion.supervivencia(k * resultado.intervalo)
-            return bool(prob_superar_u * cola <= self.probabilidad)
+            tail = result.distribution.sf(k * result.step)
+            return bool(prob_above_u * tail <= self.probability)
 
-        if cumple(0):
-            return resultado.umbral
-        no_cumple, si_cumple = 0, 1
-        while not cumple(si_cumple):
-            no_cumple, si_cumple = si_cumple, si_cumple * 2
-        while si_cumple - no_cumple > 1:
-            medio = (no_cumple + si_cumple) // 2
-            if cumple(medio):
-                si_cumple = medio
+        if is_rare_enough(0):
+            return result.threshold
+        low, high = 0, 1
+        while not is_rare_enough(high):
+            low, high = high, high * 2
+        while high - low > 1:
+            middle = (low + high) // 2
+            if is_rare_enough(middle):
+                high = middle
             else:
-                no_cumple = medio
-        return resultado.umbral + si_cumple * resultado.intervalo
+                low = middle
+        return result.threshold + high * result.step

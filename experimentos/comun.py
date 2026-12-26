@@ -7,7 +7,7 @@ import pandas as pd
 from numpy.typing import ArrayLike
 from scipy import stats
 
-from paretoswarm import GPD, ResultadoAjuste
+from paretoswarm import GPD, FitResult
 
 CARPETA = Path(__file__).resolve().parent
 RESULTADOS = CARPETA / "resultados"
@@ -20,7 +20,7 @@ URL_DATOS = (
 class AjustadorScipy:
     """Ajusta la GPD con la máxima verosimilitud de ``scipy.stats``."""
 
-    def ajustar(self, excesos: ArrayLike) -> ResultadoAjuste:
+    def fit(self, excesos: ArrayLike) -> FitResult:
         """Estima ξ y σ con ``scipy.stats.genpareto.fit``.
 
         Args:
@@ -32,7 +32,7 @@ class AjustadorScipy:
         y = np.asarray(excesos, dtype=np.float64)
         xi, _, sigma = stats.genpareto.fit(y, floc=0)
         distribucion = GPD(float(xi), float(sigma))
-        return ResultadoAjuste(distribucion, distribucion.log_verosimilitud(y))
+        return FitResult(distribucion, distribucion.log_likelihood(y))
 
 
 def cargar_temperaturas() -> pd.DataFrame:

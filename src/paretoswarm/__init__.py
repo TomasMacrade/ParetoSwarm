@@ -1,43 +1,44 @@
-"""Detección automática de valores extremos con *peaks over threshold* (POT).
+"""Automatic detection of extreme values with *peaks over threshold* (POT).
 
-Implementa el algoritmo de la tesis «Detección automática de valores
-meteorológicos extremos en la cuenca Matanza-Riachuelo» (Macrade, 2023).
+Implements the algorithm from the thesis "Detección automática de valores
+meteorológicos extremos en la cuenca Matanza-Riachuelo" (Macrade, 2023).
+Section, equation and algorithm numbers in the documentation refer to it.
 
-Uso típico::
+Typical use::
 
-    from paretoswarm import DetectorExtremos
+    from paretoswarm import ExtremeDetector
 
-    detector = DetectorExtremos(probabilidad=0.001, distancia=4)
-    detector.ajustar(temperaturas_maximas, tiempos=fechas)
-    detector.umbral_extremo_             # valor a partir del cual es extremo
-    detector.predecir(temperaturas_maximas)  # True donde el valor es extremo
+    detector = ExtremeDetector(probability=0.001, distance=4)
+    detector.fit(max_temperatures, times=dates)
+    detector.extreme_threshold_         # value above which a point is extreme
+    detector.predict(max_temperatures)  # True where the value is extreme
 
-Cada paso también puede usarse por separado:
+Each step can also be used on its own:
 
-* :mod:`paretoswarm.dependencia`: independencia y probabilidad del umbral.
-* :mod:`paretoswarm.distribuciones`: distribución generalizada de Pareto.
-* :mod:`paretoswarm.ajuste`: estimación de parámetros con PSO *lbest*.
-* :mod:`paretoswarm.bondad`: tests de Anderson-Darling y Cramér-von Mises.
-* :mod:`paretoswarm.umbral`: elección automática del umbral.
+* :mod:`paretoswarm.dependence`: independence and threshold probability.
+* :mod:`paretoswarm.distributions`: generalized Pareto distribution.
+* :mod:`paretoswarm.fitting`: parameter estimation with *lbest* PSO.
+* :mod:`paretoswarm.goodness_of_fit`: Anderson-Darling and Cramér-von Mises tests.
+* :mod:`paretoswarm.threshold`: automatic threshold selection.
 """
 
-from .ajuste import AjustadorGPD, AjustadorPSO, ResultadoAjuste
-from .detector import DetectorExtremos
-from .distribuciones import GPD
-from .excepciones import ConvergenciaWarning, DatosInsuficientesError, NoAjustadoError
-from .umbral import ResultadoUmbral, SelectorUmbral
+from .detector import ExtremeDetector
+from .distributions import GPD
+from .exceptions import ConvergenceWarning, InsufficientDataError, NotFittedError
+from .fitting import FitResult, GPDFitter, PSOFitter
+from .threshold import ThresholdResult, ThresholdSelector
 
 __version__ = "0.1.0"
 
 __all__ = [
-    "AjustadorGPD",
-    "AjustadorPSO",
-    "ConvergenciaWarning",
-    "DatosInsuficientesError",
-    "DetectorExtremos",
     "GPD",
-    "NoAjustadoError",
-    "ResultadoAjuste",
-    "ResultadoUmbral",
-    "SelectorUmbral",
+    "ConvergenceWarning",
+    "ExtremeDetector",
+    "FitResult",
+    "GPDFitter",
+    "InsufficientDataError",
+    "NotFittedError",
+    "PSOFitter",
+    "ThresholdResult",
+    "ThresholdSelector",
 ]

@@ -1,4 +1,4 @@
-"""Distribuciones de probabilidad."""
+"""Probability distributions."""
 
 from .gpd import GPD
 

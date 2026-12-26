@@ -31,10 +31,10 @@ from scipy import stats
 import umbral
 from comun import CARPETA, RESULTADOS
 from murphy import EN_SERIES, _mv_por_lote
-from paretoswarm import GPD, AjustadorPSO, SelectorUmbral
-from paretoswarm.bondad import anderson_darling, cramer_von_mises, valores_p
-from paretoswarm.dependencia import maximos_independientes
-from paretoswarm.umbral.selector import Agrupar
+from paretoswarm import GPD, PSOFitter, ThresholdSelector
+from paretoswarm.goodness_of_fit import anderson_darling, cramer_von_mises, p_values
+from paretoswarm.dependence import cluster_maxima
+from paretoswarm.threshold import Decluster
 from umbral import CASOS, DISTANCIA, METODOS, Modelo, Serie, _modelo
 
 PROBABILIDADES = (0.001, 0.0002)
@@ -238,7 +238,7 @@ def _ajustar(x: Serie, u: float, excesos: Serie) -> Modelo:
     return _modelo(x, u, GPD(float(xi[0]), float(sigma[0])), True, DISTANCIA)
 
 
-def _paretoswarm(x: Serie, t: Serie, cuantil: float, agrupar: Agrupar) -> Modelo:
+def _paretoswarm(x: Serie, t: Serie, cuantil: float, agrupar: Decluster) -> Modelo:
     """Aplica ParetoSwarm tal como lo hace la librería, con PSO en todos los ajustes.
 
     Args:
@@ -250,17 +250,17 @@ def _paretoswarm(x: Serie, t: Serie, cuantil: float, agrupar: Agrupar) -> Modelo
     Returns:
         Modelo de la cola.
     """
-    selector = SelectorUmbral(
-        distancia=DISTANCIA, cuantil_inicial=cuantil, ajustador=AjustadorPSO(semilla=0), agrupar=agrupar
+    selector = ThresholdSelector(
+        distance=DISTANCIA, initial_quantile=cuantil, fitter=PSOFitter(seed=0), decluster=agrupar
     )
-    r = selector.seleccionar(x, t)
-    return _modelo(x, r.umbral, r.distribucion, r.convergio, DISTANCIA)
+    r = selector.select(x, t)
+    return _modelo(x, r.threshold, r.distribution, r.converged, DISTANCIA)
 
 
 def _modelos(x: Serie, t: Serie) -> Iterator[tuple[str, str, Modelo]]:
     """Aplica todos los métodos con ambos ajustes finales.
 
-    Con todos los excesos, ParetoSwarm es la librería con ``agrupar="tests"``.
+    Con todos los excesos, ParetoSwarm es la librería con ``decluster="tests"``.
     Los demás métodos se ajustan por máxima verosimilitud.
 
     Args:
@@ -280,7 +280,7 @@ def _modelos(x: Serie, t: Serie) -> Iterator[tuple[str, str, Modelo]]:
             yield metodo, "todos", _paretoswarm(x, t, cuantil, "tests")
         else:
             yield metodo, "todos", _ajustar(x, modelo.umbral, x[x > modelo.umbral] - modelo.umbral)
-    yield "ParetoSwarm desde 90 %, sin agrupar", "todos", _paretoswarm(x, t, 0.9, "nunca")
+    yield "ParetoSwarm desde 90 %, sin agrupar", "todos", _paretoswarm(x, t, 0.9, "never")
 
 
 def _evaluar(tarea: tuple[str, SerieReal, int]) -> list[dict[str, object]]:
@@ -300,7 +300,7 @@ def _evaluar(tarea: tuple[str, SerieReal, int]) -> list[dict[str, object]]:
     for cuantil in UMBRALES:
         u = float(np.quantile(x, cuantil))
         opciones = {
-            "máximos": maximos_independientes(x, u, DISTANCIA, t) - u,
+            "máximos": cluster_maxima(x, u, DISTANCIA, t) - u,
             "todos": x[x > u] - u,
         }
         for ajuste, excesos in opciones.items():
@@ -456,12 +456,12 @@ def experimento_tests(repeticiones: int = 1000) -> pd.DataFrame:
             u = float(np.quantile(x, 0.9))
             opciones = {
                 "todos": x[x > u] - u,
-                "máximos": maximos_independientes(x, u, DISTANCIA) - u,
+                "máximos": cluster_maxima(x, u, DISTANCIA) - u,
             }
             for excesos, y in opciones.items():
                 xi, sigma = _mv_por_lote(y[None, :])
                 gpd = GPD(float(xi[0]), float(sigma[0]))
-                p_a2, p_w2 = valores_p(gpd.xi, anderson_darling(y, gpd), cramer_von_mises(y, gpd))
+                p_a2, p_w2 = p_values(gpd.xi, anderson_darling(y, gpd), cramer_von_mises(y, gpd))
                 filas.append(
                     {
                         "proceso": proceso,

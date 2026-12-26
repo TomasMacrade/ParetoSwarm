@@ -24,9 +24,9 @@ from numpy.typing import NDArray
 from scipy import stats
 
 from comun import CARPETA, RESULTADOS, AjustadorScipy, cargar_temperaturas
-from paretoswarm import GPD, AjustadorPSO, SelectorUmbral
-from paretoswarm.bondad import anderson_darling, valores_p
-from paretoswarm.dependencia import maximos_independientes, probabilidad_no_excedencia
+from paretoswarm import GPD, PSOFitter, ThresholdSelector
+from paretoswarm.goodness_of_fit import anderson_darling, p_values
+from paretoswarm.dependence import cluster_maxima, non_exceedance_probability
 
 URL_LLUVIA = (
     "https://raw.githubusercontent.com/rfordatascience/tidytuesday/"
@@ -91,7 +91,7 @@ def _modelo(
     Returns:
         Modelo de la cola.
     """
-    no_superar = probabilidad_no_excedencia(x, umbral, distancia)
+    no_superar = non_exceedance_probability(x, umbral, distancia)
     return Modelo(umbral, distribucion, 1 - no_superar, convergio, float(np.mean(x <= umbral)))
 
 
@@ -108,8 +108,8 @@ def umbral_fijo(x: Serie, t: Serie, cuantil: float, distancia: int = DISTANCIA) 
         Modelo de la cola.
     """
     u = float(np.quantile(x, cuantil))
-    excesos = maximos_independientes(x, u, distancia, t) - u
-    return _modelo(x, u, AjustadorPSO(semilla=0).ajustar(excesos).distribucion, True, distancia)
+    excesos = cluster_maxima(x, u, distancia, t) - u
+    return _modelo(x, u, PSOFitter(seed=0).fit(excesos).distribution, True, distancia)
 
 
 def umbral_automatico(x: Serie, t: Serie, cuantil: float, distancia: int = DISTANCIA) -> Modelo:
@@ -124,13 +124,13 @@ def umbral_automatico(x: Serie, t: Serie, cuantil: float, distancia: int = DISTA
     Returns:
         Modelo de la cola.
     """
-    selector = SelectorUmbral(
-        distancia=distancia, cuantil_inicial=cuantil, ajustador=AjustadorPSO(semilla=0)
+    selector = ThresholdSelector(
+        distance=distancia, initial_quantile=cuantil, fitter=PSOFitter(seed=0), decluster="always"
     )
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        r = selector.seleccionar(x, t)
-    return _modelo(x, r.umbral, r.distribucion, r.convergio, distancia)
+        r = selector.select(x, t)
+    return _modelo(x, r.threshold, r.distribution, r.converged, distancia)
 
 
 def umbral_bader(x: Serie, t: Serie, cuantil: float, distancia: int = DISTANCIA) -> Modelo:
@@ -159,14 +159,14 @@ def umbral_bader(x: Serie, t: Serie, cuantil: float, distancia: int = DISTANCIA)
     ajustes: list[tuple[float, GPD]] = []
     p_valores: list[float] = []
     for u in umbrales:
-        excesos = maximos_independientes(x, float(u), distancia, t) - u
+        excesos = cluster_maxima(x, float(u), distancia, t) - u
         if excesos.size < 20:
             continue
         with warnings.catch_warnings(), np.errstate(all="ignore"):
             warnings.simplefilter("ignore")
-            gpd = AjustadorScipy().ajustar(excesos).distribucion
+            gpd = AjustadorScipy().fit(excesos).distribution
         ajustes.append((float(u), gpd))
-        p_valores.append(valores_p(gpd.xi, anderson_darling(excesos, gpd), 0.0)[0])
+        p_valores.append(p_values(gpd.xi, anderson_darling(excesos, gpd), 0.0)[0])
     p = np.minimum(p_valores, 1 - 1e-12)
     forward_stop = np.cumsum(-np.log1p(-p)) / np.arange(1, p.size + 1)
     rechazados = np.flatnonzero(forward_stop <= 0.05)

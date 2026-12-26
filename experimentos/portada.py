@@ -9,7 +9,7 @@ Para regenerarla desde la raíz del repositorio::
 import matplotlib.pyplot as plt
 
 from comun import CARPETA, cargar_temperaturas
-from paretoswarm import AjustadorPSO, DetectorExtremos
+from paretoswarm import PSOFitter, ExtremeDetector
 
 FONDO, TINTA, TENUE, PUNTOS, EXTREMO = "#0e1726", "#ffffff", "#a9b6c9", "#4b6a94", "#ff9f43"
 
@@ -37,10 +37,10 @@ def main() -> None:
     datos = cargar_temperaturas()
     datos = datos[(datos["ciudad"] == "SYDNEY") & (datos["extremo"] == "max") & (datos["fecha"].dt.month == 1)]
     valores, fechas = datos["valor"].to_numpy(), datos["fecha"].to_numpy()
-    detector = DetectorExtremos(probabilidad=0.01, agrupar="tests", ajustador=AjustadorPSO(semilla=0))
-    detector.ajustar(valores, tiempos=fechas)
-    extremos, limite = detector.predecir(valores), detector.umbral_extremo_
-    print(f"{valores.size} días, {extremos.sum()} extremos, límite {limite:.1f} °C, {detector.resultado_umbral_}")
+    detector = ExtremeDetector(probability=0.01, fitter=PSOFitter(seed=0))
+    detector.fit(valores, times=fechas)
+    extremos, limite = detector.predict(valores), detector.extreme_threshold_
+    print(f"{valores.size} días, {extremos.sum()} extremos, límite {limite:.1f} °C, {detector.threshold_result_}")
 
     plt.rcParams["font.family"] = ["Inter", "DejaVu Sans"]
     for archivo, (subtitulo, rotulo, decimal, pie) in TEXTOS.items():
