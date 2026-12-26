@@ -61,6 +61,10 @@ class AjustadorPSO:
     def ajustar(self, excesos: ArrayLike) -> ResultadoAjuste:
         """Estima ξ y σ a partir de los excesos sobre el umbral.
 
+        Los excesos se dividen por su media antes de buscar, para que la grilla
+        inicial sirva en cualquier unidad de medida. σ se devuelve en la escala
+        original; ξ no depende de la escala.
+
         Args:
             excesos: Cantidades positivas en que los datos superan el umbral.
 
@@ -73,6 +77,8 @@ class AjustadorPSO:
         y = como_vector(excesos, "excesos")
         if np.any(y <= 0):
             raise ValueError("Todos los excesos deben ser mayores que 0.")
+        escala = float(y.mean())
+        y = y / escala
         y_max = float(y.max())
         posiciones = self._grilla_inicial(y_max)
         with _semilla_numpy(self.semilla):
@@ -97,15 +103,15 @@ class AjustadorPSO:
         mejor = int(np.argmin(enjambre.pbest_cost))
         xi, sigma = enjambre.pbest_pos[mejor]
         return ResultadoAjuste(
-            distribucion=GPD(xi=float(xi), sigma=float(sigma)),
-            log_verosimilitud=-float(enjambre.pbest_cost[mejor]),
+            distribucion=GPD(xi=float(xi), sigma=float(sigma) * escala),
+            log_verosimilitud=-float(enjambre.pbest_cost[mejor]) - y.size * float(np.log(escala)),
         )
 
     def _grilla_inicial(self, y_max: float) -> NDArray[np.float64]:
         """Distribuye las partículas en -1 ≤ ξ < 3 y 0 < σ ≤ 4.
 
         Args:
-            y_max: Mayor exceso observado.
+            y_max: Mayor exceso normalizado.
 
         Returns:
             Matriz ``(m, 2)`` con las partículas que cumplen las restricciones.

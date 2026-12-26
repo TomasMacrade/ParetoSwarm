@@ -25,6 +25,19 @@ def test_respeta_las_restricciones() -> None:
         assert gpd.sigma + gpd.xi * y.max() > 0
 
 
+@pytest.mark.parametrize("factor", [1e-4, 0.01, 1000.0])
+def test_no_depende_de_la_unidad(factor: float) -> None:
+    """Cambiar la unidad de los datos solo cambia la escala."""
+    y = genpareto.rvs(0.1, size=100, random_state=1)
+    original = AjustadorPSO(semilla=0).ajustar(y)
+    otra = AjustadorPSO(semilla=0).ajustar(y * factor)
+    assert otra.distribucion.xi == pytest.approx(original.distribucion.xi)
+    assert otra.distribucion.sigma == pytest.approx(original.distribucion.sigma * factor)
+    assert otra.log_verosimilitud == pytest.approx(
+        otra.distribucion.log_verosimilitud(y * factor)
+    )
+
+
 def test_la_semilla_reproduce_el_resultado() -> None:
     """La misma semilla da el mismo ajuste."""
     y = genpareto.rvs(0.1, size=50, random_state=3)
