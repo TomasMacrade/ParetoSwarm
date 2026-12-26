@@ -18,6 +18,9 @@ classifiers = [
     "Typing :: Typed",
 ]
 
+[project.optional-dependencies]
+experimentos = ["matplotlib", "notebook", "pandas"]
+
 [project.urls]
 Repository = "https://github.com/TomasMacrade/ParetoSwarm"
 

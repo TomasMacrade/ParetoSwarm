@@ -70,9 +70,42 @@ Este código es una reimplementación, no el original de 2023. Donde el texto y 
 - Los valores críticos se calculan con la teoría asintótica, en lugar de leerse de la tabla de Choulakian y Stephens.
 - El umbral deja de subir si quedarían menos de 20 excesos independientes (`min_excesos`). En ese caso se usa el último umbral evaluado.
 
+## Comparación con otros métodos
+
+**En las pruebas hechas, ParetoSwarm rinde prácticamente igual que el POT clásico con umbral fijo; no mejor.**
+
+Probé los métodos con temperaturas diarias de siete ciudades de Australia, casi todas desde 1910. Cada modelo mensual se ajusta con 9 años al azar y se evalúa con todos los demás: 1680 pruebas por método.
+
+![Error de cada método](experimentos/resultados/error_temperaturas.png)
+
+| Método | Error absoluto mediano (°C) | Error mediano (°C) | Errores de más de 10 °C |
+|---|---|---|---|
+| **ParetoSwarm** | 1,10 | -0,55 | 7 |
+| Umbral automático + SciPy en lugar de PSO | 1,10 | -0,54 | 7 |
+| POT con umbral en el cuantil 90 % + SciPy | 1,11 | -0,56 | 7 |
+| POT con umbral en el cuantil 90 % + momentos ponderados | 1,33 | 0,18 | 9 |
+| Máximos por bloque (GEV) | 1,18 | -0,45 | 65 |
+| Distribución normal | 1,48 | 0,30 | 0 |
+| Cuantil empírico | 1,06 | -0,90 | 0 |
+
+- **Umbral automático:** no mejoró la estimación. Con 9 años casi nunca llega a subir; con 30 años sube en el 37 % de los casos, pero el error no baja.
+- **PSO:** respeta siempre ξ ≥ -1. Con 15 excesos, SciPy no lo hace en entre el 8 % y el 42 % de las muestras simuladas, según ξ. A cambio, PSO es entre 3 y 6 veces más lento.
+- **Convergencia:** superar los tests no garantiza una buena estimación, y sin convergencia pueden aparecer errores muy grandes.
+
+El detalle, las series simuladas y las limitaciones están en [`experimentos/comparacion.ipynb`](experimentos/comparacion.ipynb). Para repetir las pruebas, que tardan unos 10 minutos:
+
+```bash
+git clone https://github.com/TomasMacrade/ParetoSwarm.git
+cd ParetoSwarm
+pip install -e ".[experimentos]"
+python experimentos/comparacion.py
+```
+
+Datos: Oficina de Meteorología de Australia (BoM), recopilados por [TidyTuesday](https://github.com/rfordatascience/tidytuesday/tree/main/data/2020/2020-01-07). Se descargan al ejecutar las pruebas; no están incluidos en el repositorio.
+
 ## Limitaciones
 
-- Todavía no está validado con simulaciones ni comparado con otros métodos de ajuste.
+- No mostró ventajas de precisión sobre un POT con umbral fijo, y no se comparó con el método de Bader et al.
 - No calcula intervalos de confianza. Con pocos excesos, la incertidumbre puede ser grande.
 - Que los tests no rechacen el ajuste no demuestra que sea bueno, sobre todo con pocos datos.
 - No incluye los datos de ACUMAR ni reproduce los resultados de la tesis.
