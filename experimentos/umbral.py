@@ -16,6 +16,7 @@ import warnings
 from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
+from functools import partial
 
 import numpy as np
 import pandas as pd
@@ -75,7 +76,9 @@ class Modelo:
         return self.umbral + float(stats.genpareto.isf(proporcion, gpd.xi, scale=gpd.sigma))
 
 
-def _modelo(x: Serie, umbral: float, distribucion: GPD, convergio: bool) -> Modelo:
+def _modelo(
+    x: Serie, umbral: float, distribucion: GPD, convergio: bool, distancia: int
+) -> Modelo:
     """Completa el modelo con las probabilidades del umbral.
 
     Args:
@@ -83,51 +86,54 @@ def _modelo(x: Serie, umbral: float, distribucion: GPD, convergio: bool) -> Mode
         umbral: Umbral utilizado.
         distribucion: GPD de los excesos.
         convergio: Si los tests no rechazan el ajuste.
+        distancia: Distancia mínima entre datos independientes.
 
     Returns:
         Modelo de la cola.
     """
-    no_superar = probabilidad_no_excedencia(x, umbral, DISTANCIA)
+    no_superar = probabilidad_no_excedencia(x, umbral, distancia)
     return Modelo(umbral, distribucion, 1 - no_superar, convergio, float(np.mean(x <= umbral)))
 
 
-def umbral_fijo(x: Serie, t: Serie, cuantil: float) -> Modelo:
+def umbral_fijo(x: Serie, t: Serie, cuantil: float, distancia: int = DISTANCIA) -> Modelo:
     """Ajusta un POT con umbral fijo.
 
     Args:
         x: Datos de ajuste.
         t: Instantes, en días.
         cuantil: Cuantil usado como umbral.
+        distancia: Distancia mínima entre datos independientes.
 
     Returns:
         Modelo de la cola.
     """
     u = float(np.quantile(x, cuantil))
-    excesos = maximos_independientes(x, u, DISTANCIA, t) - u
-    return _modelo(x, u, AjustadorPSO(semilla=0).ajustar(excesos).distribucion, True)
+    excesos = maximos_independientes(x, u, distancia, t) - u
+    return _modelo(x, u, AjustadorPSO(semilla=0).ajustar(excesos).distribucion, True, distancia)
 
 
-def umbral_automatico(x: Serie, t: Serie, cuantil: float) -> Modelo:
+def umbral_automatico(x: Serie, t: Serie, cuantil: float, distancia: int = DISTANCIA) -> Modelo:
     """Ajusta un POT con el umbral que elige ParetoSwarm.
 
     Args:
         x: Datos de ajuste.
         t: Instantes, en días.
         cuantil: Cuantil inicial.
+        distancia: Distancia mínima entre datos independientes.
 
     Returns:
         Modelo de la cola.
     """
     selector = SelectorUmbral(
-        distancia=DISTANCIA, cuantil_inicial=cuantil, ajustador=AjustadorPSO(semilla=0)
+        distancia=distancia, cuantil_inicial=cuantil, ajustador=AjustadorPSO(semilla=0)
     )
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         r = selector.seleccionar(x, t)
-    return _modelo(x, r.umbral, r.distribucion, r.convergio)
+    return _modelo(x, r.umbral, r.distribucion, r.convergio, distancia)
 
 
-def umbral_bader(x: Serie, t: Serie, cuantil: float) -> Modelo:
+def umbral_bader(x: Serie, t: Serie, cuantil: float, distancia: int = DISTANCIA) -> Modelo:
     """Elige el umbral con el método de Bader, Yan y Zhang (2018).
 
     Aplica el test de Anderson-Darling a los candidatos del artículo, del
@@ -143,6 +149,7 @@ def umbral_bader(x: Serie, t: Serie, cuantil: float) -> Modelo:
         x: Datos de ajuste.
         t: Instantes, en días.
         cuantil: Se omiten los candidatos menores a este cuantil.
+        distancia: Distancia mínima entre datos independientes.
 
     Returns:
         Modelo de la cola.
@@ -152,7 +159,7 @@ def umbral_bader(x: Serie, t: Serie, cuantil: float) -> Modelo:
     ajustes: list[tuple[float, GPD]] = []
     p_valores: list[float] = []
     for u in umbrales:
-        excesos = maximos_independientes(x, float(u), DISTANCIA, t) - u
+        excesos = maximos_independientes(x, float(u), distancia, t) - u
         if excesos.size < 20:
             continue
         with warnings.catch_warnings(), np.errstate(all="ignore"):
@@ -166,10 +173,13 @@ def umbral_bader(x: Serie, t: Serie, cuantil: float) -> Modelo:
     elegido = int(rechazados[-1]) + 1 if rechazados.size else 0
     convergio = elegido < len(ajustes)
     u, gpd = ajustes[min(elegido, len(ajustes) - 1)]
-    return _modelo(x, u, gpd, convergio)
+    return _modelo(x, u, gpd, convergio, distancia)
 
 
-METODOS: dict[str, tuple[Callable[[Serie, Serie, float], Modelo], float]] = {
+Metodos = dict[str, tuple[Callable[[Serie, Serie, float], Modelo], float]]
+"""Función y cuantil inicial de cada método."""
+
+METODOS: Metodos = {
     "ParetoSwarm desde 80 %": (umbral_automatico, 0.8),
     "ParetoSwarm desde 90 %": (umbral_automatico, 0.9),
     "Bader et al.": (umbral_bader, 0.75),
@@ -342,11 +352,14 @@ def _anios_completos(serie: pd.Series) -> NDArray[np.int64]:
     return dias.index[dias >= 330].to_numpy()
 
 
-def _evaluar_serie(tarea: tuple[str, pd.Series, int]) -> list[dict[str, object]]:
+def _evaluar_serie(
+    tarea: tuple[str, pd.Series, int], metodos: Metodos = METODOS
+) -> list[dict[str, object]]:
     """Ajusta con 30 años al azar y evalúa con los demás.
 
     Args:
         tarea: Nombre, serie y número de repetición.
+        metodos: Métodos a evaluar.
 
     Returns:
         Una fila por método y probabilidad.
@@ -359,7 +372,7 @@ def _evaluar_serie(tarea: tuple[str, pd.Series, int]) -> list[dict[str, object]]
     t = (serie.index - pd.Timestamp("1850-01-01")).days.to_numpy(dtype=np.float64)
     prueba = x[~ajuste]
     filas: list[dict[str, object]] = []
-    for metodo, (funcion, cuantil) in METODOS.items():
+    for metodo, (funcion, cuantil) in metodos.items():
         modelo = funcion(x[ajuste], t[ajuste], cuantil)
         for p in PROBABILIDADES:
             valor = modelo.valor(p)
@@ -382,15 +395,19 @@ def _evaluar_serie(tarea: tuple[str, pd.Series, int]) -> list[dict[str, object]]
     return filas
 
 
-def experimento_series() -> pd.DataFrame:
+def experimento_series(metodos: Metodos = METODOS) -> pd.DataFrame:
     """Compara los métodos en series reales largas.
+
+    Args:
+        metodos: Métodos a evaluar.
 
     Returns:
         Una fila por serie, repetición, método y probabilidad.
     """
     tareas = [(k, s, r) for k, s in cargar_series().items() for r in range(REPETICIONES)]
     with ProcessPoolExecutor() as procesos:
-        return pd.DataFrame([f for filas in procesos.map(_evaluar_serie, tareas) for f in filas])
+        grupos = procesos.map(partial(_evaluar_serie, metodos=metodos), tareas)
+        return pd.DataFrame([f for filas in grupos for f in filas])
 
 
 def main() -> None:

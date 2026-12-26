@@ -100,7 +100,9 @@ Detalle: [`experimentos/umbral.ipynb`](experimentos/umbral.ipynb).
 
 La tesis es de 2023. Frente a un método automático disponible en ese momento, el de Bader et al. (2018), ParetoSwarm es competitivo en estas pruebas.
 
-Después se publicó el de [Murphy, Tawn y Varty (2025)](https://doi.org/10.1080/00401706.2024.2421744), cuyo preprint es de octubre de 2023. En pruebas aparte, no incluidas en este repositorio, su método estimó mejor en los casos simulados de esos autores, sobre todo porque ahí la cola empieza mucho antes del cuantil 90 %. En las 18 series reales empataron cuando ambos buscaron desde el 90 %.
+Después se publicó el de [Murphy, Tawn y Varty (2025)](https://doi.org/10.1080/00401706.2024.2421744), cuyo preprint es de octubre de 2023. En los casos simulados de esos autores, su método estima mejor. La mayor parte de la diferencia se debe a que ahí la cola suele empezar mucho antes del cuantil 90 %, donde ParetoSwarm empieza a buscar: su error es 56 % mayor desde el 90 %, y 12 % mayor desde el 5 %. En las 18 series reales empatan cuando ambos buscan desde el 90 %.
+
+Detalle: [`experimentos/murphy.ipynb`](experimentos/murphy.ipynb).
 
 ### Series cortas: equivale a una regla fija
 
@@ -123,17 +125,18 @@ Detalle: [`experimentos/comparacion.ipynb`](experimentos/comparacion.ipynb).
 
 ### Repetir las pruebas
 
-Tardan cerca de una hora en total.
+Tardan unas dos horas en total.
 
 ```bash
 git clone https://github.com/TomasMacrade/ParetoSwarm.git
 cd ParetoSwarm
 pip install -e ".[experimentos]"
 python experimentos/umbral.py
+python experimentos/murphy.py
 python experimentos/comparacion.py
 ```
 
-Los datos se descargan al ejecutar las pruebas; no están incluidos en el repositorio. Provienen de la Oficina de Meteorología de Australia, recopilados por [TidyTuesday](https://github.com/rfordatascience/tidytuesday/tree/main/data/2020/2020-01-07), y de la serie de The Battery, Nueva York, de los ejemplos de [`pyextremes`](https://github.com/georgebv/pyextremes-notebooks).
+Los datos se descargan al ejecutar las pruebas; no están incluidos en el repositorio. Provienen de la Oficina de Meteorología de Australia, recopilados por [TidyTuesday](https://github.com/rfordatascience/tidytuesday/tree/main/data/2020/2020-01-07), y de la serie de The Battery, Nueva York, de los ejemplos de [`pyextremes`](https://github.com/georgebv/pyextremes-notebooks). Los casos simulados de Murphy et al. son de [su repositorio](https://github.com/conor-murphy4/automated_threshold_selection).
 
 ## Tests
 
