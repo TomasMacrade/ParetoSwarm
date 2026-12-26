@@ -1,12 +1,12 @@
 # ParetoSwarm
 
-**English** | [Español](README.es.md)
+**English** | [Español](https://github.com/TomasMacrade/ParetoSwarm/blob/master/README.es.md)
 
-![Extremely hot January days in Sydney, detected with ParetoSwarm](docs/portada_en.png)
+![Extremely hot January days in Sydney, detected with ParetoSwarm](https://raw.githubusercontent.com/TomasMacrade/ParetoSwarm/master/docs/portada_en.png)
 
 Automatic detection of extreme values in time series. It answers the question: **above what value is a data point so rare that it is only exceeded with probability p?**
 
-It is a Python implementation of the algorithm from my undergraduate thesis (*tesis de licenciatura*), [*Detección automática de valores meteorológicos extremos en la cuenca Matanza-Riachuelo*](docs/tesis.pdf) (Universidad Nacional Guillermo Brown, Argentina, 2023. Advisor: Dr. Juan Domingo González).
+It is a Python implementation of the algorithm from my undergraduate thesis (*tesis de licenciatura*), [*Detección automática de valores meteorológicos extremos en la cuenca Matanza-Riachuelo*](https://github.com/TomasMacrade/ParetoSwarm/blob/master/docs/tesis.pdf) (Universidad Nacional Guillermo Brown, Argentina, 2023. Advisor: Dr. Juan Domingo González).
 
 > The library is in English. The thesis, the notebooks and the charts are in Spanish.
 
@@ -134,7 +134,7 @@ This code is a reimplementation, not the original from 2023, so there are some c
 
 ### If the rule is wrong, searching for the threshold avoids large errors
 
-![Error in four simulated cases](experimentos/resultados/umbral_casos_todos.png)
+![Error in four simulated cases](https://raw.githubusercontent.com/TomasMacrade/ParetoSwarm/master/experimentos/resultados/umbral_casos_todos.png)
 
 *Median error when estimating the value exceeded 1 in 1000 times, in 60 simulated series of 10,000 points. From left to right: control (exponential), different tail above the 95% quantile, mixture with 5% from another population, and mixture with 2%. "Desde" means "starting at"; "umbral fijo" means "fixed threshold".*
 
@@ -142,7 +142,7 @@ The chart uses the recommended option, `decluster="tests"`. In the three cases d
 
 With the method from the thesis, `decluster="always"`, the error of ParetoSwarm is larger, from 3% to 10%, but the conclusion is the same: the error of the fixed 90% threshold ranges from 7% to 133%.
 
-Details: [`experimentos/umbral.ipynb`](experimentos/umbral.ipynb).
+Details: [`experimentos/umbral.ipynb`](https://github.com/TomasMacrade/ParetoSwarm/blob/master/experimentos/umbral.ipynb).
 
 ### Its results are similar to the state of the art
 
@@ -164,20 +164,20 @@ All three start searching at the 90% quantile and fit the tail with all the exce
 - **They perform similarly.** The typical error of ParetoSwarm is slightly smaller, but series by series Bader has a smaller error in 24 of 46, and Murphy in 26.
 - **Murphy is better when the tail starts below the 90% quantile**, as in most of the cases simulated by its authors, with independent data. There, the error of ParetoSwarm is 56% larger if it starts at 90%, and 12% larger if it starts at 5%.
 
-Details: [`experimentos/agrupamiento.ipynb`](experimentos/agrupamiento.ipynb) and [`experimentos/murphy.ipynb`](experimentos/murphy.ipynb).
+Details: [`experimentos/agrupamiento.ipynb`](https://github.com/TomasMacrade/ParetoSwarm/blob/master/experimentos/agrupamiento.ipynb) and [`experimentos/murphy.ipynb`](https://github.com/TomasMacrade/ParetoSwarm/blob/master/experimentos/murphy.ipynb).
 
 ### Fitting all the excesses cuts the error almost in half
 
 On the same 46 series, the absolute error with `decluster="tests"` is on average 43% smaller than with the method from the thesis, `decluster="always"`, and it improves in 40 of them. The typical error of ParetoSwarm drops from 17.1% to 10.1%. With the quantile loss, which includes the randomness of the data themselves, the improvement is smaller: 6% on average, and less than 1% in the median series.
 
-![Error by threshold and by the data used in the fit](experimentos/resultados/agrupamiento_umbral.png)
+![Error by threshold and by the data used in the fit](https://raw.githubusercontent.com/TomasMacrade/ParetoSwarm/master/experimentos/resultados/agrupamiento_umbral.png)
 
 *Median absolute error (%) by the quantile used as threshold, in 46 real series, for the value exceeded on 1 in 1000 days. Gray: fit with the maximum of each cluster. Blue: fit with all the excesses.*
 
 - **The improvement is not exclusive to ParetoSwarm.** The other methods also have smaller errors when fitting all the excesses.
 - **Clustering in the tests barely changes the accuracy.** It corrects the excess of rejections with dependent data, which was small in the simulations: about 8% instead of 5%.
 
-Details: [`experimentos/agrupamiento.ipynb`](experimentos/agrupamiento.ipynb).
+Details: [`experimentos/agrupamiento.ipynb`](https://github.com/TomasMacrade/ParetoSwarm/blob/master/experimentos/agrupamiento.ipynb).
 
 ### Reproducing the experiments
 
@@ -228,7 +228,7 @@ The neighbor search and the velocity updates in PSO use [`pyswarms`](https://git
 
 ## License
 
-The code is distributed under the [MIT license](LICENSE). The license does not cover the thesis ([`docs/tesis.pdf`](docs/tesis.pdf)): © 2023 Tomás Macrade, all rights reserved. It may be read and cited, but not modified or redistributed without permission.
+The code is distributed under the [MIT license](https://github.com/TomasMacrade/ParetoSwarm/blob/master/LICENSE). The license does not cover the thesis ([`docs/tesis.pdf`](https://github.com/TomasMacrade/ParetoSwarm/blob/master/docs/tesis.pdf)): © 2023 Tomás Macrade, all rights reserved. It may be read and cited, but not modified or redistributed without permission.
 
 ## Use of AI
 
