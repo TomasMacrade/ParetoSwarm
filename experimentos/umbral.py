@@ -2,8 +2,8 @@
 
 Compara ParetoSwarm con un POT de umbral fijo en los cuantiles 80, 90 y 95 %,
 siempre con el mismo ajuste (PSO), para aislar el efecto del umbral. También
-lo compara con otro método de búsqueda automática, el de Bader, Yan y Zhang
-(2018). Los resultados se analizan en ``umbral.ipynb``.
+lo compara con otros métodos de búsqueda automática: el de Bader, Yan y Zhang
+(2018) y el de Murphy, Tawn y Varty (2025). Los resultados se analizan en ``umbral.ipynb``.
 
 Para regenerarlos desde la raíz del repositorio::
 
@@ -75,7 +75,9 @@ class Modelo:
         return self.umbral + float(stats.genpareto.isf(proporcion, gpd.xi, scale=gpd.sigma))
 
 
-def _modelo(x: Serie, umbral: float, distribucion: GPD, convergio: bool) -> Modelo:
+def _modelo(
+    x: Serie, umbral: float, distribucion: GPD, convergio: bool, distancia: int
+) -> Modelo:
     """Completa el modelo con las probabilidades del umbral.
 
     Args:
@@ -83,51 +85,54 @@ def _modelo(x: Serie, umbral: float, distribucion: GPD, convergio: bool) -> Mode
         umbral: Umbral utilizado.
         distribucion: GPD de los excesos.
         convergio: Si los tests no rechazan el ajuste.
+        distancia: Distancia mínima entre datos independientes.
 
     Returns:
         Modelo de la cola.
     """
-    no_superar = probabilidad_no_excedencia(x, umbral, DISTANCIA)
+    no_superar = probabilidad_no_excedencia(x, umbral, distancia)
     return Modelo(umbral, distribucion, 1 - no_superar, convergio, float(np.mean(x <= umbral)))
 
 
-def umbral_fijo(x: Serie, t: Serie, cuantil: float) -> Modelo:
+def umbral_fijo(x: Serie, t: Serie, cuantil: float, distancia: int = DISTANCIA) -> Modelo:
     """Ajusta un POT con umbral fijo.
 
     Args:
         x: Datos de ajuste.
         t: Instantes, en días.
         cuantil: Cuantil usado como umbral.
+        distancia: Distancia mínima entre datos independientes.
 
     Returns:
         Modelo de la cola.
     """
     u = float(np.quantile(x, cuantil))
-    excesos = maximos_independientes(x, u, DISTANCIA, t) - u
-    return _modelo(x, u, AjustadorPSO(semilla=0).ajustar(excesos).distribucion, True)
+    excesos = maximos_independientes(x, u, distancia, t) - u
+    return _modelo(x, u, AjustadorPSO(semilla=0).ajustar(excesos).distribucion, True, distancia)
 
 
-def umbral_automatico(x: Serie, t: Serie, cuantil: float) -> Modelo:
+def umbral_automatico(x: Serie, t: Serie, cuantil: float, distancia: int = DISTANCIA) -> Modelo:
     """Ajusta un POT con el umbral que elige ParetoSwarm.
 
     Args:
         x: Datos de ajuste.
         t: Instantes, en días.
         cuantil: Cuantil inicial.
+        distancia: Distancia mínima entre datos independientes.
 
     Returns:
         Modelo de la cola.
     """
     selector = SelectorUmbral(
-        distancia=DISTANCIA, cuantil_inicial=cuantil, ajustador=AjustadorPSO(semilla=0)
+        distancia=distancia, cuantil_inicial=cuantil, ajustador=AjustadorPSO(semilla=0)
     )
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         r = selector.seleccionar(x, t)
-    return _modelo(x, r.umbral, r.distribucion, r.convergio)
+    return _modelo(x, r.umbral, r.distribucion, r.convergio, distancia)
 
 
-def umbral_bader(x: Serie, t: Serie, cuantil: float) -> Modelo:
+def umbral_bader(x: Serie, t: Serie, cuantil: float, distancia: int = DISTANCIA) -> Modelo:
     """Elige el umbral con el método de Bader, Yan y Zhang (2018).
 
     Aplica el test de Anderson-Darling a los candidatos del artículo, del
@@ -143,6 +148,7 @@ def umbral_bader(x: Serie, t: Serie, cuantil: float) -> Modelo:
         x: Datos de ajuste.
         t: Instantes, en días.
         cuantil: Se omiten los candidatos menores a este cuantil.
+        distancia: Distancia mínima entre datos independientes.
 
     Returns:
         Modelo de la cola.
@@ -152,7 +158,7 @@ def umbral_bader(x: Serie, t: Serie, cuantil: float) -> Modelo:
     ajustes: list[tuple[float, GPD]] = []
     p_valores: list[float] = []
     for u in umbrales:
-        excesos = maximos_independientes(x, float(u), DISTANCIA, t) - u
+        excesos = maximos_independientes(x, float(u), distancia, t) - u
         if excesos.size < 20:
             continue
         with warnings.catch_warnings(), np.errstate(all="ignore"):
@@ -166,7 +172,108 @@ def umbral_bader(x: Serie, t: Serie, cuantil: float) -> Modelo:
     elegido = int(rechazados[-1]) + 1 if rechazados.size else 0
     convergio = elegido < len(ajustes)
     u, gpd = ajustes[min(elegido, len(ajustes) - 1)]
-    return _modelo(x, u, gpd, convergio)
+    return _modelo(x, u, gpd, convergio, distancia)
+
+
+def _mv_por_lote(y: Serie) -> tuple[Serie, Serie]:
+    """Ajusta una GPD por máxima verosimilitud a cada fila de una matriz.
+
+    Usa la verosimilitud perfilada en θ = ξ/σ, que depende de un solo
+    parámetro: primero una grilla y después una búsqueda de sección áurea. Se
+    exige ξ ≥ -1.
+
+    Args:
+        y: Matriz con una muestra de excesos por fila.
+
+    Returns:
+        Vectores de ξ y de σ.
+    """
+    maximo = y.max(axis=1)
+
+    def perfil(v: Serie) -> tuple[Serie, Serie, Serie]:
+        """Evalúa la verosimilitud perfilada en θ = (exp(v) - 1)/máximo.
+
+        Args:
+            v: Un punto por fila.
+
+        Returns:
+            Log-verosimilitud media, ξ y σ.
+        """
+        v = np.where(np.abs(v) < 1e-6, 1e-6, v)
+        theta = np.expm1(v) / maximo
+        xi = np.log1p(theta[:, None] * y).mean(axis=1)
+        sigma = xi / theta
+        return np.where(xi >= -1, -np.log(sigma) - xi - 1, -np.inf), xi, sigma
+
+    grilla = np.concatenate((-np.geomspace(12, 0.02, 25), np.geomspace(0.02, 8, 25)))
+    valores = np.array([perfil(np.full(len(y), v))[0] for v in grilla])
+    mejor = valores.argmax(axis=0)
+    a = grilla[np.maximum(mejor - 1, 0)]
+    b = grilla[np.minimum(mejor + 1, grilla.size - 1)]
+    razon = (np.sqrt(5) - 1) / 2
+    c, d = b - razon * (b - a), a + razon * (b - a)
+    f_c, f_d = perfil(c)[0], perfil(d)[0]
+    for _ in range(30):
+        izquierda = f_c >= f_d
+        a, b = np.where(izquierda, a, c), np.where(izquierda, d, b)
+        nuevo = np.where(izquierda, b - razon * (b - a), a + razon * (b - a))
+        f_nuevo = perfil(nuevo)[0]
+        c, d = np.where(izquierda, nuevo, d), np.where(izquierda, c, nuevo)
+        f_c, f_d = np.where(izquierda, f_nuevo, f_d), np.where(izquierda, f_c, f_nuevo)
+    _, xi, sigma = perfil((a + b) / 2)
+    return xi, sigma
+
+
+def umbral_murphy(
+    x: Serie,
+    t: Serie,
+    cuantil: float,
+    distancia: int = DISTANCIA,
+    grilla: Serie | None = None,
+) -> Modelo:
+    """Elige el umbral con el método EQD de Murphy, Tawn y Varty (2025).
+
+    Para cada candidato remuestrea los excesos 100 veces, ajusta una GPD a cada
+    remuestra y mide la distancia media entre 500 cuantiles de la remuestra y
+    del modelo. Elige el candidato con menor distancia promedio. Usa los
+    valores por defecto del artículo.
+
+    Diferencias con el artículo: se conservan los máximos de cada grupo, igual
+    que en los demás métodos, y se omiten los candidatos con menos de 20
+    excesos.
+
+    Args:
+        x: Datos de ajuste.
+        t: Instantes, en días.
+        cuantil: Primer candidato. Con 0 se usa la grilla del artículo, de 0 a
+            95 % cada 5 %. Con otro valor, 20 candidatos hasta el 99,5 %.
+        distancia: Distancia mínima entre datos independientes.
+        grilla: Cuantiles candidatos, para reemplazar a los anteriores.
+
+    Returns:
+        Modelo de la cola.
+    """
+    if grilla is None:
+        grilla = np.arange(0, 100, 5) / 100 if cuantil == 0 else np.linspace(cuantil, 0.995, 20)
+    rng = np.random.default_rng(0)
+    p = np.arange(1, 501) / 501
+    mejor: tuple[float, float, Serie] | None = None
+    for u in np.unique(np.quantile(x, grilla)):
+        excesos = maximos_independientes(x, float(u), distancia, t) - u
+        if excesos.size < 20:
+            continue
+        remuestras = rng.choice(excesos, (100, excesos.size))
+        xi, sigma = _mv_por_lote(remuestras)
+        modelo = (sigma / xi)[:, None] * np.expm1(-xi[:, None] * np.log1p(-p))
+        observados = np.quantile(remuestras, p, axis=1).T
+        eqd = float(np.abs(modelo - observados).mean())
+        if mejor is None or eqd < mejor[0]:
+            mejor = (eqd, float(u), excesos)
+    if mejor is None:
+        raise ValueError("Ningún candidato tiene al menos 20 excesos.")
+    _, u, excesos = mejor
+    xi, sigma = _mv_por_lote(excesos[None, :])
+    return _modelo(x, u, GPD(float(xi[0]), float(sigma[0])), True, distancia)
 
 
 METODOS: dict[str, tuple[Callable[[Serie, Serie, float], Modelo], float]] = {
@@ -174,6 +281,8 @@ METODOS: dict[str, tuple[Callable[[Serie, Serie, float], Modelo], float]] = {
     "ParetoSwarm desde 90 %": (umbral_automatico, 0.9),
     "Bader et al.": (umbral_bader, 0.75),
     "Bader et al. desde 90 %": (umbral_bader, 0.9),
+    "Murphy et al.": (umbral_murphy, 0.0),
+    "Murphy et al. desde 90 %": (umbral_murphy, 0.9),
     "Umbral fijo 80 %": (umbral_fijo, 0.8),
     "Umbral fijo 90 %": (umbral_fijo, 0.9),
     "Umbral fijo 95 %": (umbral_fijo, 0.95),
