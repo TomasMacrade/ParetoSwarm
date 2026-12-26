@@ -46,7 +46,7 @@ El modelo supone que la distribución no cambia en el tiempo. Si hay estacionali
 2. Agrupa los datos cercanos en el tiempo que superan el umbral y conserva el máximo de cada grupo.
 3. Ajusta una distribución generalizada de Pareto (GPD) a los excesos, con optimización por enjambre de partículas (PSO) en su variante *local best*.
 4. Evalúa el ajuste con los tests de Anderson-Darling y Cramér-von Mises. Si alguno lo rechaza, sube el umbral y vuelve al paso 2.
-5. Si subir más dejaría menos de 20 excesos independientes, se queda con el último umbral evaluado y avisa con una advertencia. `resultado_umbral_.convergio` indica si se superaron los tests.
+5. Si subir más dejaría menos de 20 excesos independientes, vuelve al umbral inicial y avisa con una advertencia. `resultado_umbral_.convergio` indica si se superaron los tests.
 6. Con el umbral elegido, busca el valor que se supera con la probabilidad pedida.
 
 | Módulo | Contenido | Tesis |
@@ -68,7 +68,7 @@ Este código es una reimplementación, no el original de 2023. Donde el texto y 
 - PSO comprueba las restricciones sobre la posición nueva de cada partícula, como dice el texto.
 - Los factores aleatorios de PSO se sortean en cada iteración, para cada partícula y parámetro.
 - Los valores críticos se calculan con la teoría asintótica, en lugar de leerse de la tabla de Choulakian y Stephens.
-- El umbral deja de subir si quedarían menos de 20 excesos independientes (`min_excesos`). En ese caso se usa el último umbral evaluado.
+- El umbral deja de subir si quedarían menos de 20 excesos independientes (`min_excesos`). Si no se superaron los tests, se usa el inicial.
 
 ## Comparación con otros métodos
 
@@ -81,18 +81,20 @@ Probé los métodos con temperaturas diarias de siete ciudades de Australia, cas
 | Método | Error absoluto mediano (°C) | Error mediano (°C) | Errores de más de 10 °C |
 |---|---|---|---|
 | **ParetoSwarm** | 1,10 | -0,55 | 7 |
-| Umbral automático + SciPy en lugar de PSO | 1,10 | -0,54 | 7 |
+| Umbral automático + SciPy en lugar de PSO | 1,10 | -0,55 | 7 |
+| POT con umbral en el cuantil 80 % + SciPy | 1,10 | -0,48 | 2 |
 | POT con umbral en el cuantil 90 % + SciPy | 1,11 | -0,56 | 7 |
 | POT con umbral en el cuantil 90 % + momentos ponderados | 1,33 | 0,18 | 9 |
 | Máximos por bloque (GEV) | 1,18 | -0,45 | 65 |
 | Distribución normal | 1,48 | 0,30 | 0 |
 | Cuantil empírico | 1,06 | -0,90 | 0 |
 
-- **Umbral automático:** no mejoró la estimación. Con 9 años casi nunca llega a subir; con 30 años sube en el 37 % de los casos, pero el error no baja.
+- **Umbral automático:** no mejoró la estimación. Con 9 años casi nunca llega a subir; con 30 años sube en el 36 % de los casos, pero el error no baja.
+- **Umbral inicial:** empezar en el cuantil 80 % en lugar del 90 % tampoco mejoró los resultados de forma consistente.
 - **PSO:** respeta siempre ξ ≥ -1. Con 15 excesos, SciPy no lo hace en entre el 8 % y el 42 % de las muestras simuladas, según ξ. A cambio, PSO es entre 3 y 6 veces más lento.
-- **Convergencia:** superar los tests no garantiza una buena estimación, y sin convergencia pueden aparecer errores muy grandes.
+- **Convergencia:** superar los tests no garantiza una buena estimación.
 
-El detalle, las series simuladas y las limitaciones están en [`experimentos/comparacion.ipynb`](experimentos/comparacion.ipynb). Para repetir las pruebas, que tardan unos 10 minutos:
+El detalle, las series simuladas y las limitaciones están en [`experimentos/comparacion.ipynb`](experimentos/comparacion.ipynb). Para repetir las pruebas, que tardan unos 15 minutos:
 
 ```bash
 git clone https://github.com/TomasMacrade/ParetoSwarm.git

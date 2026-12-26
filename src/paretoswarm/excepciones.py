@@ -6,7 +6,7 @@ class DatosInsuficientesError(ValueError):
 
 
 class ConvergenciaWarning(UserWarning):
-    """Ningún umbral superó los tests y se usó el último con datos suficientes."""
+    """Ningún umbral superó los tests y se usó el inicial."""
 
 
 class NoAjustadoError(RuntimeError):

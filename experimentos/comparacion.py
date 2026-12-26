@@ -106,11 +106,30 @@ def _cola_gpd(x: Serie, umbral: float, xi: float, sigma: float) -> float:
     return umbral + float(stats.genpareto.isf(PROBABILIDAD / superar_u, xi, scale=sigma))
 
 
-def pot_fijo_mv(x: Serie, t: Serie) -> tuple[float, bool]:
-    """POT con umbral fijo en el cuantil 90 % y SciPy. Ver :data:`Metodo`."""
-    u = float(np.quantile(x, 0.9))
+def _pot_fijo(x: Serie, t: Serie, cuantil: float) -> tuple[float, bool]:
+    """POT con umbral fijo, ajustado con SciPy.
+
+    Args:
+        x: Datos de ajuste.
+        t: Instantes, en días.
+        cuantil: Cuantil de los datos usado como umbral.
+
+    Returns:
+        Valor extremo y ``True``, porque no hay búsqueda del umbral.
+    """
+    u = float(np.quantile(x, cuantil))
     gpd = AjustadorScipy().ajustar(maximos_independientes(x, u, DISTANCIA, t) - u).distribucion
     return _cola_gpd(x, u, gpd.xi, gpd.sigma), True
+
+
+def pot_fijo_80(x: Serie, t: Serie) -> tuple[float, bool]:
+    """POT con umbral fijo en el cuantil 80 % y SciPy. Ver :data:`Metodo`."""
+    return _pot_fijo(x, t, 0.8)
+
+
+def pot_fijo_90(x: Serie, t: Serie) -> tuple[float, bool]:
+    """POT con umbral fijo en el cuantil 90 % y SciPy. Ver :data:`Metodo`."""
+    return _pot_fijo(x, t, 0.9)
 
 
 def pot_fijo_pwm(x: Serie, t: Serie) -> tuple[float, bool]:
@@ -158,7 +177,8 @@ def cuantil_empirico(x: Serie, t: Serie) -> tuple[float, bool]:
 METODOS: dict[str, Metodo] = {
     "ParetoSwarm": paretoswarm,
     "Umbral automático + SciPy": umbral_automatico_scipy,
-    "POT 90 % + SciPy": pot_fijo_mv,
+    "POT 80 % + SciPy": pot_fijo_80,
+    "POT 90 % + SciPy": pot_fijo_90,
     "POT 90 % + PWM": pot_fijo_pwm,
     "Máximos por bloque (GEV)": maximos_por_bloque,
     "Normal": normal,
@@ -375,13 +395,13 @@ def experimento_optimizadores(repeticiones: int = 200) -> pd.DataFrame:
 
 
 def _convergencia_mes(tarea: tuple[str, str, int, pd.DataFrame]) -> list[dict[str, object]]:
-    """Prueba el detector con distintos tamaños de muestra y límites.
+    """Prueba el detector con distintos tamaños de muestra y umbrales iniciales.
 
     Args:
         tarea: Ciudad, extremo, mes y datos de ese mes en todos los años.
 
     Returns:
-        Una fila por cantidad de años, límite y repetición.
+        Una fila por cantidad de años, repetición y umbral inicial.
     """
     ciudad, extremo, mes, datos = tarea
     signo = 1.0 if extremo == "max" else -1.0
@@ -392,14 +412,14 @@ def _convergencia_mes(tarea: tuple[str, str, int, pd.DataFrame]) -> list[dict[st
     rng = np.random.default_rng([99, mes, int(extremo == "max"), *ciudad.encode()])
     filas: list[dict[str, object]] = []
     for anios in (9, 30):
-        for repeticion in range(1):
+        for repeticion in range(3):
             ajuste = np.isin(anio, rng.choice(completos, anios, replace=False))
             prueba = x[~ajuste]
             referencia = float(np.quantile(prueba, 1 - PROBABILIDAD))
-            fijo, _ = _aplicar("POT 90 % + SciPy", x[ajuste], t[ajuste])
-            for min_excesos in (5, 10, 20):
+            for cuantil in (0.8, 0.9):
+                fijo, _ = _aplicar(f"POT {100 * cuantil:.0f} % + SciPy", x[ajuste], t[ajuste])
                 detector = DetectorExtremos(
-                    PROBABILIDAD, DISTANCIA, min_excesos=min_excesos, ajustador=AjustadorPSO(semilla=0)
+                    PROBABILIDAD, DISTANCIA, cuantil_inicial=cuantil, ajustador=AjustadorPSO(semilla=0)
                 )
                 with warnings.catch_warnings():
                     warnings.simplefilter("ignore")
@@ -412,7 +432,7 @@ def _convergencia_mes(tarea: tuple[str, str, int, pd.DataFrame]) -> list[dict[st
                         "mes": mes,
                         "anios": anios,
                         "repeticion": repeticion,
-                        "min_excesos": min_excesos,
+                        "cuantil_inicial": cuantil,
                         "excesos": resultado.cantidad_excesos,
                         "incrementos": resultado.incrementos,
                         "convergio": resultado.convergio,
@@ -426,10 +446,10 @@ def _convergencia_mes(tarea: tuple[str, str, int, pd.DataFrame]) -> list[dict[st
 
 
 def experimento_convergencia() -> pd.DataFrame:
-    """Mide el efecto de los años de ajuste y de ``min_excesos``.
+    """Mide el efecto de los años de ajuste y del umbral inicial.
 
     Returns:
-        Una fila por serie mensual, cantidad de años, repetición y límite.
+        Una fila por serie mensual, cantidad de años, repetición y umbral inicial.
     """
     datos = cargar_temperaturas()
     tareas = [

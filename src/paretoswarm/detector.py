@@ -55,7 +55,7 @@ class DetectorExtremos:
             significacion: Nivel de significación α de los tests.
             min_excesos: Cantidad mínima de excesos independientes que debe
                 conservar el umbral al subir. Si se llega a ese límite sin
-                superar los tests, se usa el último umbral evaluado.
+                superar los tests, se vuelve al umbral inicial.
             cola: ``"superior"`` para valores altos o ``"inferior"`` para bajos.
             ajustador: Método de ajuste de la GPD. Por defecto, PSO *lbest*.
 
