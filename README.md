@@ -88,7 +88,7 @@ Ante la duda, probá con más de un valor y compará los resultados.
 
 ### ¿Agrupar los datos cercanos?
 
-Los días de una ola de calor no son independientes. Agruparlos significa quedarse solo con el más extremo de cada ola. El parámetro `agrupar` define en qué pasos se hace:
+Por ejemplo, los días de una ola de calor no son independientes. Agruparlos significa quedarse solo con el más extremo de cada ola. El parámetro `agrupar` define en qué pasos se hace:
 
 | Opción | Al elegir el umbral | En el ajuste final |
 |---|---|---|
@@ -97,7 +97,7 @@ Los días de una ola de calor no son independientes. Agruparlos significa quedar
 | `"nunca"` | todos los datos sobre el umbral | todos los datos sobre el umbral |
 
 - **`"siempre"` es el método de la tesis**, y el valor por defecto para reproducirla.
-- **`"tests"` es la opción recomendada.** Fawcett y Walshaw (2007) muestran que usar solo los máximos puede sesgar las estimaciones, y proponen ajustar con todos los excesos. No conocía ese trabajo cuando escribí la tesis.
+- **`"tests"` es la opción recomendada.** Fawcett y Walshaw (2007) muestran que usar solo los máximos puede sesgar las estimaciones, y proponen ajustar con todos los excesos. No conocía ese trabajo cuando escribí la tesis, pero lo incluí en esta implementación.
 - **`"nunca"` es para datos independientes.** Los tests suponen independencia: si los datos dependen entre sí, tienden a rechazar de más (Gleser y Moore, 1983).
 
 ### Módulos
@@ -115,12 +115,10 @@ Cada módulo se puede usar por separado. Para reemplazar PSO por otro método, p
 
 ## Diferencias con la tesis
 
-Este código es una reimplementación, no el original de 2023. Donde el texto y el pseudocódigo no coinciden, o faltaba un detalle:
+Este código es una reimplementación, no el original de 2023. Esto implica que hay cambios:
 
-- El umbral inicial es el cuantil 90 % (capítulo 5) y no el 80 % (capítulo 4). Es configurable.
 - La opción `agrupar="tests"` no estaba en la tesis.
 - Los excesos se normalizan antes de aplicar PSO, para que el resultado no dependa de la unidad de medida.
-- PSO comprueba las restricciones sobre la posición nueva de cada partícula, como dice el texto.
 - Los factores aleatorios de PSO se sortean en cada iteración, para cada partícula y parámetro.
 - Los valores críticos se calculan con la teoría asintótica, en lugar de leerse de la tabla de Choulakian y Stephens.
 - El umbral deja de subir si quedarían menos de 20 excesos independientes (`min_excesos`). Si no se superaron los tests, se usa el inicial.
