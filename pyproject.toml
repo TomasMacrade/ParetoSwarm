@@ -20,6 +20,7 @@ classifiers = [
 
 [project.optional-dependencies]
 experimentos = ["matplotlib", "notebook", "pandas"]
+tests = ["pytest"]
 
 [project.urls]
 Repository = "https://github.com/TomasMacrade/ParetoSwarm"
@@ -29,3 +30,6 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 paretoswarm = ["py.typed"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

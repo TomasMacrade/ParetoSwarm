@@ -129,6 +129,15 @@ python experimentos/comparacion.py
 
 Los datos se descargan al ejecutar las pruebas; no están incluidos en el repositorio. Provienen de la Oficina de Meteorología de Australia, recopilados por [TidyTuesday](https://github.com/rfordatascience/tidytuesday/tree/main/data/2020/2020-01-07), y de la serie de The Battery, Nueva York, de los ejemplos de [`pyextremes`](https://github.com/georgebv/pyextremes-notebooks).
 
+## Tests
+
+```bash
+pip install -e ".[tests]"
+pytest
+```
+
+También se ejecutan en GitHub en cada cambio.
+
 ## Limitaciones
 
 - Con pocos excesos no mejora a un umbral fijo.

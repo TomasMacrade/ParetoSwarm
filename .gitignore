@@ -6,3 +6,4 @@ dist/
 *.log
 experimentos/datos/
 .ipynb_checkpoints/
+.pytest_cache/
