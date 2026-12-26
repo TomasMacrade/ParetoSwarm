@@ -26,7 +26,8 @@ fechas = np.datetime64("2018-01-01") + np.arange(2000)
 detector = DetectorExtremos(
     probabilidad=0.001,                  # se supera 1 de cada 1000 días
     distancia=4,                         # días que separan dos eventos
-    agrupar="tests",                     # recomendado; ver más abajo
+    cuantil_inicial=0.9,                 # dónde empieza a buscar el umbral
+    agrupar="tests",                     # recomendado; ver «Cómo funciona»
     ajustador=AjustadorPSO(semilla=0),   # resultados reproducibles
 )
 detector.ajustar(temperaturas, tiempos=fechas)
@@ -43,13 +44,63 @@ El modelo supone que la distribución no cambia en el tiempo. Si hay estacionali
 
 ## Cómo funciona
 
-1. Toma como umbral inicial el cuantil 90 % de los datos.
-2. Agrupa los datos cercanos en el tiempo que superan el umbral y conserva el máximo de cada grupo.
-3. Ajusta una distribución generalizada de Pareto (GPD) a los excesos, con optimización por enjambre de partículas (PSO) en su variante *local best*.
-4. Evalúa el ajuste con los tests de Anderson-Darling y Cramér-von Mises. Si alguno lo rechaza, sube el umbral y vuelve al paso 2.
-5. Si subir más dejaría menos de 20 excesos independientes, vuelve al umbral inicial y avisa con una advertencia. `resultado_umbral_.convergio` indica si se superaron los tests.
-6. Con `agrupar="tests"`, vuelve a ajustar la GPD con todos los excesos sobre el umbral elegido.
-7. Con el umbral elegido, busca el valor que se supera con la probabilidad pedida.
+La idea es encontrar el umbral a partir del cual los datos se comportan como una cola, modelar esa cola y usarla para estimar valores extremos.
+
+**1. Elegir el umbral**
+
+- Empieza en un cuantil de los datos: el 90 %, salvo que se indique otro en `cuantil_inicial`.
+- Toma los datos que superan el umbral. Según `agrupar`, usa todos o solo el máximo de cada grupo de datos cercanos en el tiempo.
+- Les ajusta una distribución generalizada de Pareto (GPD), con optimización por enjambre de partículas (PSO) en su variante *local best*.
+- Evalúa el ajuste con los tests de Anderson-Darling y Cramér-von Mises. Si alguno lo rechaza, sube un poco el umbral y repite.
+- Se detiene en el primer umbral que pasa los tests. Si para seguir subiendo tuviera que quedarse con menos de `min_excesos` datos, vuelve al umbral inicial y muestra una advertencia. `resultado_umbral_.convergio` indica si se superaron los tests.
+
+**2. Ajustar la cola**
+
+- Con `agrupar="tests"`, vuelve a ajustar la GPD con todos los datos que superan el umbral elegido, sin agrupar.
+- Con las otras opciones, conserva el ajuste de la etapa anterior.
+
+**3. Estimar el valor extremo**
+
+- Busca el valor que se supera con la `probabilidad` pedida.
+
+### Qué se puede configurar
+
+| Parámetro | Por defecto | Para qué sirve |
+|---|---|---|
+| `probabilidad` | `0.001` | Qué tan raro debe ser un valor para considerarse extremo |
+| `cuantil_inicial` | `0.9` | Dónde empieza la búsqueda del umbral |
+| `agrupar` | `"siempre"` | En qué pasos se agrupan los datos cercanos |
+| `distancia` | `4` | Separación mínima entre grupos, en días si se indican fechas |
+| `separacion` | igual a `distancia` | Cada cuántos datos se toman muestras para estimar la probabilidad del umbral |
+| `significacion` | `0.25` | Exigencia de los tests: cuanto mayor, más fácil es que rechacen un umbral |
+| `min_excesos` | `20` | Cantidad mínima de datos que debe conservar el umbral al subir |
+| `cola` | `"superior"` | Buscar valores altos (`"superior"`) o bajos (`"inferior"`) |
+| `ajustador` | PSO | Método para ajustar la GPD |
+
+### ¿Dónde empezar a buscar?
+
+El umbral puede subir, pero nunca baja de `cuantil_inicial`. Por eso conviene elegirlo según los datos:
+
+- **Si la cola puede empezar antes del 90 %**, bajalo, por ejemplo a `0.8` o `0.5`. Así se aprovechan más datos.
+- **Si lo bajás demasiado**, los tests pueden aceptar un umbral que todavía no es cola, sobre todo con pocos datos.
+
+Ante la duda, probá con más de un valor y compará los resultados.
+
+### ¿Agrupar los datos cercanos?
+
+Los días de una ola de calor no son independientes. Agruparlos significa quedarse solo con el más extremo de cada ola. El parámetro `agrupar` define en qué pasos se hace:
+
+| Opción | Al elegir el umbral | En el ajuste final |
+|---|---|---|
+| `"siempre"` | máximo de cada grupo | máximo de cada grupo |
+| `"tests"` | máximo de cada grupo | todos los datos sobre el umbral |
+| `"nunca"` | todos los datos sobre el umbral | todos los datos sobre el umbral |
+
+- **`"siempre"` es el método de la tesis**, y el valor por defecto para reproducirla.
+- **`"tests"` es la opción recomendada.** Fawcett y Walshaw (2007) muestran que usar solo los máximos puede sesgar las estimaciones, y proponen ajustar con todos los excesos. No conocía ese trabajo cuando escribí la tesis.
+- **`"nunca"` es para datos independientes.** Los tests suponen independencia: si los datos dependen entre sí, tienden a rechazar de más (Gleser y Moore, 1983).
+
+### Módulos
 
 | Módulo | Contenido | Tesis |
 |---|---|---|
@@ -61,20 +112,6 @@ El modelo supone que la distribución no cambia en el tiempo. Si hay estacionali
 | `paretoswarm.umbral` | Elección automática del umbral | 4 |
 
 Cada módulo se puede usar por separado. Para reemplazar PSO por otro método, pasá en `ajustador` cualquier objeto con un método `ajustar` compatible con `AjustadorGPD`.
-
-### ¿Agrupar los datos cercanos?
-
-Los días de una ola de calor no son independientes. El parámetro `agrupar` define qué hacer con ellos:
-
-| Opción | Tests para elegir el umbral | Ajuste final |
-|---|---|---|
-| `"siempre"` | máximo de cada grupo | máximo de cada grupo |
-| `"tests"` | máximo de cada grupo | todos los excesos |
-| `"nunca"` | todos los excesos | todos los excesos |
-
-- **`"siempre"` es el método de la tesis**, y el valor por defecto para reproducirla.
-- **`"tests"` es la opción recomendada.** Fawcett y Walshaw (2007) muestran que usar solo los máximos puede sesgar las estimaciones, y proponen ajustar con todos los excesos. No conocía ese trabajo cuando escribí la tesis.
-- **`"nunca"` es para datos independientes.** Los tests suponen independencia: si los datos dependen entre sí, tienden a rechazar de más (Gleser y Moore, 1983).
 
 ## Diferencias con la tesis
 
