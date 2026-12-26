@@ -1,10 +1,11 @@
 """Elección automática del umbral (algoritmo 4 de la tesis)."""
 
 import warnings
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from typing import Literal
 
 import numpy as np
-from numpy.typing import ArrayLike
+from numpy.typing import ArrayLike, NDArray
 
 from .._validacion import como_tiempos, como_vector, validar_probabilidad
 from ..ajuste import AjustadorGPD, AjustadorPSO
@@ -12,6 +13,16 @@ from ..bondad import ResultadoPrueba, probar_ajuste
 from ..dependencia import maximos_independientes
 from ..distribuciones import GPD
 from ..excepciones import ConvergenciaWarning, DatosInsuficientesError
+
+Agrupar = Literal["siempre", "tests", "nunca"]
+"""Dónde se conserva solo el máximo de cada grupo de datos cercanos.
+
+* ``"siempre"``: en los tests y en el ajuste final, como en la tesis.
+* ``"tests"``: solo para elegir el umbral. El ajuste final usa todos los
+  excesos, como proponen Fawcett y Walshaw (2007).
+* ``"nunca"``: en ningún paso. Con datos dependientes los tests rechazan de más
+  (Gleser y Moore, 1983), así que solo es adecuado si son independientes.
+"""
 
 
 @dataclass(frozen=True)
@@ -22,7 +33,10 @@ class ResultadoUmbral:
         umbral: Umbral *u* elegido.
         distribucion: GPD ajustada a los excesos sobre ``umbral``.
         prueba: Resultado de los tests de bondad de ajuste.
-        cantidad_excesos: Cantidad de máximos independientes utilizados.
+        cantidad_excesos: Cantidad de excesos usados en los tests.
+        cantidad_ajuste: Cantidad de excesos usados para ajustar
+            ``distribucion``. Difiere de la anterior si se agrupa solo en los
+            tests.
         intervalo: Paso con el que se incrementó el umbral (ecuación 19).
         incrementos: Cantidad de veces que se incrementó el umbral inicial.
     """
@@ -31,6 +45,7 @@ class ResultadoUmbral:
     distribucion: GPD
     prueba: ResultadoPrueba
     cantidad_excesos: int
+    cantidad_ajuste: int
     intervalo: float
     incrementos: int
 
@@ -65,6 +80,7 @@ class SelectorUmbral:
             conservar el umbral al subir. El umbral inicial se evalúa siempre,
             aunque tenga menos.
         ajustador: Método de ajuste de la GPD.
+        agrupar: Dónde se agrupan los datos cercanos. Ver :data:`Agrupar`.
     """
 
     distancia: float = 4
@@ -73,6 +89,7 @@ class SelectorUmbral:
     divisiones: int = 100
     min_excesos: int = 20
     ajustador: AjustadorGPD = field(default_factory=AjustadorPSO)
+    agrupar: Agrupar = "siempre"
 
     def __post_init__(self) -> None:
         """Comprueba los hiperparámetros.
@@ -88,6 +105,8 @@ class SelectorUmbral:
             raise ValueError("divisiones debe ser al menos 1.")
         if self.min_excesos < 2:
             raise ValueError("min_excesos debe ser al menos 2.")
+        if self.agrupar not in ("siempre", "tests", "nunca"):
+            raise ValueError('agrupar debe ser "siempre", "tests" o "nunca".')
 
     def seleccionar(self, datos: ArrayLike, tiempos: ArrayLike | None = None) -> ResultadoUmbral:
         """Elige el umbral y ajusta la GPD de los excesos.
@@ -115,24 +134,28 @@ class SelectorUmbral:
         primero: ResultadoUmbral | None = None
         for incrementos in range(self.divisiones):
             umbral = inicial + incrementos * intervalo
-            maximos = maximos_independientes(x, umbral, self.distancia, t)
+            if self.agrupar == "nunca":
+                elegidos = x[x > umbral]
+            else:
+                elegidos = maximos_independientes(x, umbral, self.distancia, t)
             # Al subir el umbral un grupo puede dividirse, así que tener pocos
             # excesos en este paso no impide que haya más en el siguiente.
             minimo = 2 if incrementos == 0 else self.min_excesos
-            if maximos.size < minimo:
+            if elegidos.size < minimo:
                 continue
-            excesos = maximos - umbral
+            excesos = elegidos - umbral
             distribucion = self.ajustador.ajustar(excesos).distribucion
             resultado = ResultadoUmbral(
                 umbral=umbral,
                 distribucion=distribucion,
                 prueba=probar_ajuste(excesos, distribucion, self.significacion),
-                cantidad_excesos=int(maximos.size),
+                cantidad_excesos=int(elegidos.size),
+                cantidad_ajuste=int(elegidos.size),
                 intervalo=intervalo,
                 incrementos=incrementos,
             )
             if resultado.convergio:
-                return resultado
+                return self._ajuste_final(x, resultado)
             if primero is None:
                 primero = resultado
         if primero is None:
@@ -141,8 +164,28 @@ class SelectorUmbral:
             )
         warnings.warn(
             "Ningún umbral superó los tests de ajuste. Se usa el inicial, "
-            f"{primero.umbral:.6g}, con {primero.cantidad_excesos} excesos independientes.",
+            f"{primero.umbral:.6g}, con {primero.cantidad_excesos} excesos.",
             ConvergenciaWarning,
             stacklevel=2,
         )
-        return primero
+        return self._ajuste_final(x, primero)
+
+    def _ajuste_final(self, x: NDArray[np.float64], resultado: ResultadoUmbral) -> ResultadoUmbral:
+        """Vuelve a ajustar con todos los excesos si se agrupa solo en los tests.
+
+        Args:
+            x: Datos completos.
+            resultado: Resultado con el umbral ya elegido.
+
+        Returns:
+            Resultado definitivo. ``prueba`` no cambia: corresponde a los
+            máximos de cada grupo.
+        """
+        if self.agrupar != "tests":
+            return resultado
+        excesos = x[x > resultado.umbral] - resultado.umbral
+        return replace(
+            resultado,
+            distribucion=self.ajustador.ajustar(excesos).distribucion,
+            cantidad_ajuste=int(excesos.size),
+        )

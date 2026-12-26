@@ -1,5 +1,5 @@
 """Elección automática del umbral (capítulo 4)."""
 
-from .selector import ResultadoUmbral, SelectorUmbral
+from .selector import Agrupar, ResultadoUmbral, SelectorUmbral
 
-__all__ = ["ResultadoUmbral", "SelectorUmbral"]
+__all__ = ["Agrupar", "ResultadoUmbral", "SelectorUmbral"]

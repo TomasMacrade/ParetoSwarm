@@ -100,6 +100,26 @@ def test_acepta_otro_ajustador(serie: np.ndarray) -> None:
     assert detector.resultado_umbral_.distribucion.xi == 0
 
 
+def test_agrupar_solo_en_los_tests(serie: np.ndarray) -> None:
+    """Mantiene el umbral de la tesis y ajusta con todos los excesos."""
+    siempre = SelectorUmbral(ajustador=PSO).seleccionar(serie)
+    tests = SelectorUmbral(ajustador=PSO, agrupar="tests").seleccionar(serie)
+    excesos = serie[serie > tests.umbral] - tests.umbral
+    assert tests.umbral == siempre.umbral
+    assert tests.prueba == siempre.prueba
+    assert tests.cantidad_excesos == siempre.cantidad_excesos < tests.cantidad_ajuste
+    assert tests.cantidad_ajuste == excesos.size
+    assert tests.distribucion == PSO.ajustar(excesos).distribucion
+
+
+def test_no_agrupar_nunca_usa_todos_los_excesos(serie: np.ndarray) -> None:
+    """Sin agrupar equivale a tratar cada dato como un grupo."""
+    nunca = SelectorUmbral(ajustador=PSO, agrupar="nunca").seleccionar(serie)
+    cada_uno = SelectorUmbral(ajustador=PSO, distancia=1).seleccionar(serie)
+    assert nunca == cada_uno
+    assert nunca.cantidad_excesos == nunca.cantidad_ajuste == np.sum(serie > nunca.umbral)
+
+
 def test_consultar_antes_de_ajustar_da_error() -> None:
     """Los resultados existen recién después de ``ajustar``."""
     with pytest.raises(NoAjustadoError):
@@ -117,6 +137,7 @@ def test_consultar_antes_de_ajustar_da_error() -> None:
         {"min_excesos": 1},
         {"separacion": 0},
         {"cola": "izquierda"},
+        {"agrupar": "a veces"},
     ],
 )
 def test_rechaza_parametros_invalidos(argumentos: dict[str, object]) -> None:

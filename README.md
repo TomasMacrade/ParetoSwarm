@@ -26,6 +26,7 @@ fechas = np.datetime64("2018-01-01") + np.arange(2000)
 detector = DetectorExtremos(
     probabilidad=0.001,                  # se supera 1 de cada 1000 días
     distancia=4,                         # días que separan dos eventos
+    agrupar="tests",                     # recomendado; ver más abajo
     ajustador=AjustadorPSO(semilla=0),   # resultados reproducibles
 )
 detector.ajustar(temperaturas, tiempos=fechas)
@@ -47,7 +48,8 @@ El modelo supone que la distribución no cambia en el tiempo. Si hay estacionali
 3. Ajusta una distribución generalizada de Pareto (GPD) a los excesos, con optimización por enjambre de partículas (PSO) en su variante *local best*.
 4. Evalúa el ajuste con los tests de Anderson-Darling y Cramér-von Mises. Si alguno lo rechaza, sube el umbral y vuelve al paso 2.
 5. Si subir más dejaría menos de 20 excesos independientes, vuelve al umbral inicial y avisa con una advertencia. `resultado_umbral_.convergio` indica si se superaron los tests.
-6. Con el umbral elegido, busca el valor que se supera con la probabilidad pedida.
+6. Con `agrupar="tests"`, vuelve a ajustar la GPD con todos los excesos sobre el umbral elegido.
+7. Con el umbral elegido, busca el valor que se supera con la probabilidad pedida.
 
 | Módulo | Contenido | Tesis |
 |---|---|---|
@@ -60,11 +62,27 @@ El modelo supone que la distribución no cambia en el tiempo. Si hay estacionali
 
 Cada módulo se puede usar por separado. Para reemplazar PSO por otro método, pasá en `ajustador` cualquier objeto con un método `ajustar` compatible con `AjustadorGPD`.
 
+### ¿Agrupar los datos cercanos?
+
+Los días de una ola de calor no son independientes. El parámetro `agrupar` define qué hacer con ellos:
+
+| Opción | Tests para elegir el umbral | Ajuste final |
+|---|---|---|
+| `"siempre"` | máximo de cada grupo | máximo de cada grupo |
+| `"tests"` | máximo de cada grupo | todos los excesos |
+| `"nunca"` | todos los excesos | todos los excesos |
+
+- **`"siempre"` es el método de la tesis**, y el valor por defecto para reproducirla.
+- **`"tests"` es la opción recomendada.** Fawcett y Walshaw (2007) muestran que usar solo los máximos puede sesgar las estimaciones, y proponen ajustar con todos los excesos. No conocía ese trabajo cuando escribí la tesis.
+- **`"nunca"` es para datos independientes.** Los tests suponen independencia: si los datos dependen entre sí, tienden a rechazar de más (Gleser y Moore, 1983).
+
 ## Diferencias con la tesis
 
 Este código es una reimplementación, no el original de 2023. Donde el texto y el pseudocódigo no coinciden, o faltaba un detalle:
 
 - El umbral inicial es el cuantil 90 % (capítulo 5) y no el 80 % (capítulo 4). Es configurable.
+- La opción `agrupar="tests"` no estaba en la tesis.
+- Los excesos se normalizan antes de aplicar PSO, para que el resultado no dependa de la unidad de medida.
 - PSO comprueba las restricciones sobre la posición nueva de cada partícula, como dice el texto.
 - Los factores aleatorios de PSO se sortean en cada iteración, para cada partícula y parámetro.
 - Los valores críticos se calculan con la teoría asintótica, en lugar de leerse de la tabla de Choulakian y Stephens.
@@ -74,39 +92,49 @@ Este código es una reimplementación, no el original de 2023. Donde el texto y 
 
 **Cuando hay muchos datos y no se sabe dónde empieza la cola.** Lo habitual es fijar el umbral con una regla, como el cuantil 90 %. Si la cola empieza más arriba, esa regla puede fallar mucho; ParetoSwarm sube el umbral hasta encontrarla.
 
-### Series largas: buscar el umbral ayuda
+### Si la regla es mala, buscar el umbral evita errores grandes
 
 ![Error en cuatro casos simulados](experimentos/resultados/umbral_casos.png)
 
-**Simulaciones.** En tres casos diseñados para que la cola empiece por encima del cuantil 90 %, ParetoSwarm se equivoca entre 3 % y 10 %, y el umbral fijo del 90 %, entre 7 % y 133 %. En el caso de control, donde la regla ya es adecuada, rinden parecido.
+El gráfico usa el método de la tesis (`agrupar="siempre"`). En tres casos diseñados para que la cola empiece por encima del cuantil 90 %, ParetoSwarm se equivoca entre 3 % y 10 %, y el umbral fijo del 90 %, entre 7 % y 133 %. En el caso de control, donde la regla ya es adecuada, rinden parecido.
 
-**Datos reales.** Son 18 series diarias de lluvia, temperatura y nivel del mar, de al menos 50 años. Cada método ajusta con 30 años y se evalúa con los demás. La tabla compara el error absoluto de ParetoSwarm con el de cada alternativa al estimar el valor que se supera 1 de cada 1000 días:
-
-| Alternativa | Series donde ParetoSwarm se equivoca menos | Cambio medio del error |
-|---|---|---|
-| Umbral fijo en el cuantil 80 % | 18 de 18 | -53 % |
-| Umbral fijo en el cuantil 90 % | 18 de 18 | -29 % |
-| Umbral fijo en el cuantil 95 % | 8 de 18 | +2 % |
-| Bader et al. (2018), desde el 75 % | 12 de 18 | -15 % |
-| Bader et al. (2018), desde el 90 % | 10 de 18 | +3 % |
-
-- **Mejora a las reglas de 80 % y 90 % en todas las series.** Con el 95 % empata, pero no hizo falta saber de antemano que ese era un buen valor.
-- **Rinde como otro método automático ya publicado.** El de Bader et al. también busca el umbral, y además corrige por hacer varios tests seguidos. Si ambos empiezan en el cuantil 90 %, empatan: importa más buscar el umbral que la regla exacta para hacerlo.
-- **La mejora depende de cómo se mida.** Con la pérdida de cuantil, la ventaja sobre el umbral fijo del 90 % es de 1,2 %.
+Con `agrupar="tests"` la conclusión es la misma: ParetoSwarm se equivoca entre 2 % y 4 %, y el umbral fijo del 90 %, entre 4 % y 121 %.
 
 Detalle: [`experimentos/umbral.ipynb`](experimentos/umbral.ipynb).
 
+### Ajustar con todos los excesos reduce el error casi a la mitad
+
+Probé las opciones en 46 series diarias reales de ríos, lluvia, temperatura, viento, nivel del mar y finanzas. Para el valor que se supera 1 de cada 1000 días, `agrupar="tests"` tiene en promedio 43 % menos de error absoluto que el método de la tesis, y mejora en 40 de las 46 series. Con la pérdida de cuantil, que incluye el azar propio de los datos, la mejora es menor: 6 % en promedio, y menos de 1 % en la serie mediana.
+
+![Error según el umbral y los datos del ajuste](experimentos/resultados/agrupamiento_umbral.png)
+
+La tabla muestra el cambio medio del error de ParetoSwarm respecto de cada alternativa, y en cuántas series se equivoca menos. En cada columna, todos los métodos usan los mismos datos para el ajuste final:
+
+| Alternativa | Con los máximos de cada grupo (tesis) | Con todos los excesos |
+|---|---|---|
+| Umbral fijo en el cuantil 80 % | -54 % (42 de 46) | -23 % (28 de 46) |
+| Umbral fijo en el cuantil 90 % | -21 % (37 de 46) | -3 % (23 de 46) |
+| Umbral fijo en el cuantil 95 % | +13 % (18 de 46) | +5 % (19 de 46) |
+| Bader et al. (2018), desde el 90 % | -2 % (26 de 46) | -2 % (22 de 46) |
+| Murphy et al. (2025), desde el 90 % | +7 % (19 de 46) | +3 % (18 de 46) |
+
+- **Con el método de la tesis**, ParetoSwarm supera a las reglas de 80 % y 90 %.
+- **Con todos los excesos, casi todos los métodos empatan en estas series.** Buena parte de la ventaja anterior venía del sesgo de los máximos, que es menor con umbrales altos. Buscar el umbral sirve sobre todo como protección para cuando la regla es mala, como en las simulaciones.
+- **Agrupar en los tests casi no cambia la precisión.** Corrige el exceso de rechazos con datos dependientes, que en las simulaciones fue chico: cerca de 8 % en lugar de 5 %.
+
+Detalle: [`experimentos/agrupamiento.ipynb`](experimentos/agrupamiento.ipynb).
+
 ### En contexto
 
-La tesis es de 2023. Frente a un método automático disponible en ese momento, el de Bader et al. (2018), ParetoSwarm es competitivo en estas pruebas.
+La tesis es de 2023. Frente a un método automático disponible en ese momento, el de Bader et al. (2018), ParetoSwarm es competitivo en estas pruebas: empatan cuando ambos buscan desde el cuantil 90 %.
 
-Después se publicó el de [Murphy, Tawn y Varty (2025)](https://doi.org/10.1080/00401706.2024.2421744), cuyo preprint es de octubre de 2023. En los casos simulados de esos autores, su método estima mejor. La mayor parte de la diferencia se debe a que ahí la cola suele empezar mucho antes del cuantil 90 %, donde ParetoSwarm empieza a buscar: su error es 56 % mayor desde el 90 %, y 12 % mayor desde el 5 %. En las 18 series reales empatan cuando ambos buscan desde el 90 %.
+Después se publicó el de [Murphy, Tawn y Varty (2025)](https://doi.org/10.1080/00401706.2024.2421744), cuyo preprint es de octubre de 2023. En los casos simulados de esos autores, con datos independientes, su método estima mejor. La mayor parte de la diferencia se debe a que ahí la cola suele empezar mucho antes del cuantil 90 %, donde ParetoSwarm empieza a buscar: su error es 56 % mayor desde el 90 %, y 12 % mayor desde el 5 %. En las 46 series reales rinden parecido cuando ambos buscan desde el 90 %, con una leve ventaja para el de ellos.
 
 Detalle: [`experimentos/murphy.ipynb`](experimentos/murphy.ipynb).
 
 ### Series cortas: equivale a una regla fija
 
-Con pocos datos el umbral no tiene margen para subir. Con temperaturas de siete ciudades, un modelo por mes y 9 años de ajuste, unos 279 datos, ParetoSwarm empata con el umbral fijo:
+Estas pruebas usan el método de la tesis. Con pocos datos el umbral no tiene margen para subir. Con temperaturas de siete ciudades, un modelo por mes y 9 años de ajuste, unos 279 datos, ParetoSwarm empata con el umbral fijo:
 
 | Método | Error absoluto mediano (°C) | Error mediano (°C) | Errores de más de 10 °C |
 |---|---|---|---|
@@ -125,7 +153,7 @@ Detalle: [`experimentos/comparacion.ipynb`](experimentos/comparacion.ipynb).
 
 ### Repetir las pruebas
 
-Tardan unas dos horas en total.
+Tardan unas tres horas en total.
 
 ```bash
 git clone https://github.com/TomasMacrade/ParetoSwarm.git
@@ -133,10 +161,11 @@ cd ParetoSwarm
 pip install -e ".[experimentos]"
 python experimentos/umbral.py
 python experimentos/murphy.py
+python experimentos/agrupamiento.py
 python experimentos/comparacion.py
 ```
 
-Los datos se descargan al ejecutar las pruebas; no están incluidos en el repositorio. Provienen de la Oficina de Meteorología de Australia, recopilados por [TidyTuesday](https://github.com/rfordatascience/tidytuesday/tree/main/data/2020/2020-01-07), y de la serie de The Battery, Nueva York, de los ejemplos de [`pyextremes`](https://github.com/georgebv/pyextremes-notebooks). Los casos simulados de Murphy et al. son de [su repositorio](https://github.com/conor-murphy4/automated_threshold_selection).
+Los datos se descargan al ejecutar las pruebas; no están incluidos en el repositorio. Provienen de la Oficina de Meteorología de Australia, recopilados por [TidyTuesday](https://github.com/rfordatascience/tidytuesday/tree/main/data/2020/2020-01-07), y de la serie de The Battery, Nueva York, de los ejemplos de [`pyextremes`](https://github.com/georgebv/pyextremes-notebooks). Las demás series reales vienen de paquetes de R: `airGR`, `extRemes`, `FlowScreen`, `hydroTSM`, `hydrostats`, `ismev`, `lfstat`, `mev` y `qrmdata`. Los casos simulados de Murphy et al. son de [su repositorio](https://github.com/conor-murphy4/automated_threshold_selection).
 
 ## Tests
 
@@ -167,6 +196,8 @@ El método combina técnicas ya publicadas:
 Trabajo relacionado, no citado en el texto de la tesis:
 
 - Bader, B., Yan, J. y Zhang, X. (2018). [Automated threshold selection for extreme value analysis via ordered goodness-of-fit tests](https://doi.org/10.1214/17-AOAS1092). *Annals of Applied Statistics*, 12(1). Consultado para la tesis. Corrige además por hacer varios tests seguidos.
+- Fawcett, L. y Walshaw, D. (2007). [Improved estimation for temporally clustered extremes](https://eprints.ncl.ac.uk/74527). *Environmetrics*, 18(2). Propone ajustar con todos los excesos. No lo conocía al escribir la tesis.
+- Gleser, L. J. y Moore, D. S. (1983). [The Effect of Dependence on Chi-Squared and Empiric Distribution Tests of Fit](https://doi.org/10.1214/aos/1176346324). *Annals of Statistics*, 11(4). Muestra que estos tests rechazan de más con datos dependientes.
 - Murphy, C., Tawn, J. A. y Varty, Z. (2025). [Automated threshold selection and associated inference uncertainty for univariate extremes](https://doi.org/10.1080/00401706.2024.2421744). *Technometrics*, 67(2). Posterior a la tesis. Elige el umbral con remuestreo, sin tests.
 
 La búsqueda de vecinos y la actualización de velocidades de PSO usan [`pyswarms`](https://github.com/ljvmiranda921/pyswarms).

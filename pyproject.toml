@@ -19,7 +19,7 @@ classifiers = [
 ]
 
 [project.optional-dependencies]
-experimentos = ["matplotlib", "notebook", "pandas"]
+experimentos = ["matplotlib", "notebook", "pandas", "pyreadr"]
 tests = ["pytest"]
 
 [project.urls]

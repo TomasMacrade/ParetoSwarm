@@ -9,7 +9,7 @@ from ._validacion import como_vector, validar_probabilidad
 from .ajuste import AjustadorGPD, AjustadorPSO
 from .dependencia import probabilidad_no_excedencia
 from .excepciones import NoAjustadoError
-from .umbral import ResultadoUmbral, SelectorUmbral
+from .umbral import Agrupar, ResultadoUmbral, SelectorUmbral
 
 
 class DetectorExtremos:
@@ -41,6 +41,7 @@ class DetectorExtremos:
         min_excesos: int = 20,
         cola: Literal["superior", "inferior"] = "superior",
         ajustador: AjustadorGPD | None = None,
+        agrupar: Agrupar = "siempre",
     ) -> None:
         """Configura el detector.
 
@@ -58,6 +59,10 @@ class DetectorExtremos:
                 superar los tests, se vuelve al umbral inicial.
             cola: ``"superior"`` para valores altos o ``"inferior"`` para bajos.
             ajustador: Método de ajuste de la GPD. Por defecto, PSO *lbest*.
+            agrupar: Dónde se conserva solo el máximo de cada grupo de datos
+                cercanos: ``"siempre"``, como en la tesis; ``"tests"``, solo
+                para elegir el umbral, con todos los excesos en el ajuste
+                final; o ``"nunca"``, para datos independientes.
 
         Raises:
             ValueError: Si algún parámetro está fuera de su rango.
@@ -72,6 +77,7 @@ class DetectorExtremos:
             significacion=significacion,
             min_excesos=min_excesos,
             ajustador=AjustadorPSO() if ajustador is None else ajustador,
+            agrupar=agrupar,
         )
         self.separacion = int(np.ceil(distancia)) if separacion is None else separacion
         if self.separacion < 1:
