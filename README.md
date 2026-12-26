@@ -1,5 +1,7 @@
 # ParetoSwarm
 
+![Días de enero extremadamente calurosos en Sídney, detectados con ParetoSwarm](docs/portada.png)
+
 Detección automática de valores extremos en series temporales. Responde a la pregunta: **¿a partir de qué valor un dato es tan raro que solo se supera con probabilidad p?**
 
 Implementa en Python el algoritmo de mi tesis de licenciatura, [*Detección automática de valores meteorológicos extremos en la cuenca Matanza-Riachuelo*](docs/tesis.pdf) (Universidad Nacional Guillermo Brown, 2023. Director: Dr. Juan Domingo González).
