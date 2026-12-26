@@ -29,11 +29,12 @@ import pandas as pd
 from scipy import stats
 
 import umbral
-from comparacion import CARPETA, RESULTADOS
+from comun import CARPETA, RESULTADOS
 from murphy import EN_SERIES, _mv_por_lote
 from paretoswarm import GPD, AjustadorPSO, SelectorUmbral
 from paretoswarm.bondad import anderson_darling, cramer_von_mises, valores_p
 from paretoswarm.dependencia import maximos_independientes
+from paretoswarm.umbral.selector import Agrupar
 from umbral import CASOS, DISTANCIA, METODOS, Modelo, Serie, _modelo
 
 PROBABILIDADES = (0.001, 0.0002)
@@ -237,23 +238,30 @@ def _ajustar(x: Serie, u: float, excesos: Serie) -> Modelo:
     return _modelo(x, u, GPD(float(xi[0]), float(sigma[0])), True, DISTANCIA)
 
 
-def _sin_agrupar(x: Serie, t: Serie) -> Modelo:
-    """Aplica ParetoSwarm sin agrupar en ningún paso.
+def _paretoswarm(x: Serie, t: Serie, cuantil: float, agrupar: Agrupar) -> Modelo:
+    """Aplica ParetoSwarm tal como lo hace la librería, con PSO en todos los ajustes.
 
     Args:
         x: Datos de ajuste.
         t: Instantes, en días.
+        cuantil: Cuantil inicial.
+        agrupar: Dónde se agrupan los datos cercanos.
 
     Returns:
         Modelo de la cola.
     """
-    selector = SelectorUmbral(ajustador=AjustadorPSO(semilla=0), agrupar="nunca")
+    selector = SelectorUmbral(
+        distancia=DISTANCIA, cuantil_inicial=cuantil, ajustador=AjustadorPSO(semilla=0), agrupar=agrupar
+    )
     r = selector.seleccionar(x, t)
     return _modelo(x, r.umbral, r.distribucion, r.convergio, DISTANCIA)
 
 
 def _modelos(x: Serie, t: Serie) -> Iterator[tuple[str, str, Modelo]]:
     """Aplica todos los métodos con ambos ajustes finales.
+
+    Con todos los excesos, ParetoSwarm es la librería con ``agrupar="tests"``.
+    Los demás métodos se ajustan por máxima verosimilitud.
 
     Args:
         x: Datos de ajuste.
@@ -268,8 +276,11 @@ def _modelos(x: Serie, t: Serie) -> Iterator[tuple[str, str, Modelo]]:
         except (ValueError, IndexError):
             continue
         yield metodo, "máximos", modelo
-        yield metodo, "todos", _ajustar(x, modelo.umbral, x[x > modelo.umbral] - modelo.umbral)
-    yield "ParetoSwarm desde 90 %, sin agrupar", "todos", _sin_agrupar(x, t)
+        if metodo.startswith("ParetoSwarm"):
+            yield metodo, "todos", _paretoswarm(x, t, cuantil, "tests")
+        else:
+            yield metodo, "todos", _ajustar(x, modelo.umbral, x[x > modelo.umbral] - modelo.umbral)
+    yield "ParetoSwarm desde 90 %, sin agrupar", "todos", _paretoswarm(x, t, 0.9, "nunca")
 
 
 def _evaluar(tarea: tuple[str, SerieReal, int]) -> list[dict[str, object]]:

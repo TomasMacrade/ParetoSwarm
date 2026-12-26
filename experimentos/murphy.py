@@ -24,7 +24,7 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
-from comparacion import CARPETA, RESULTADOS
+from comun import CARPETA, RESULTADOS
 from paretoswarm import GPD
 from paretoswarm.dependencia import maximos_independientes
 from umbral import (

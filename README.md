@@ -131,7 +131,7 @@ Este código es una reimplementación, no el original de 2023. Esto implica que 
 
 ![Error en cuatro casos simulados](experimentos/resultados/umbral_casos_todos.png)
 
-El gráfico usa la opción recomendada, `agrupar="tests"`. En los tres casos diseñados para que la cola empiece por encima del cuantil 90 %, ParetoSwarm desde el 90 % se equivoca entre 2 % y 4 %, y el umbral fijo del 90 %, entre 4 % y 121 %. En el caso de control, donde la regla ya es adecuada, rinden parecido.
+El gráfico usa la opción recomendada, `agrupar="tests"`. En los tres casos diseñados para que la cola empiece por encima del cuantil 90 %, ParetoSwarm desde el 90 % se equivoca entre 2 % y 5 %, y el umbral fijo del 90 %, entre 4 % y 121 %. En el caso de control, donde la regla ya es adecuada, rinden parecido.
 
 Con el método de la tesis, `agrupar="siempre"`, el error de ParetoSwarm es mayor, entre 3 % y 10 %, pero la conclusión es la misma: el umbral fijo del 90 % se equivoca entre 7 % y 133 %.
 
@@ -144,22 +144,19 @@ Hay otros métodos que eligen el umbral automáticamente. Comparé ParetoSwarm c
 - **[Bader et al. (2018)](https://doi.org/10.1214/17-AOAS1092)** también usa tests de bondad de ajuste, pero prueba muchos umbrales y corrige por hacer varios tests seguidos. Ya existía cuando escribí la tesis, de 2023.
 - **[Murphy et al. (2025)](https://doi.org/10.1080/00401706.2024.2421744)** no usa tests: elige el umbral donde los cuantiles del modelo quedan más cerca de los datos. Es posterior a la tesis; el preprint es de octubre de 2023.
 
-Sumé también los umbrales fijos, que son la práctica habitual. La prueba usa 46 series diarias reales de ríos, lluvia, temperatura, viento, nivel del mar y finanzas. Cada método se ajusta con una parte de los años y estima el valor que se supera 1 de cada 1000 días. El error es la diferencia con el valor observado en los años restantes, como porcentaje de ese valor.
+La prueba usa 46 series diarias reales de ríos, lluvia, temperatura, viento, nivel del mar y finanzas. Cada método se ajusta con una parte de los años y estima el valor que se supera 1 de cada 1000 días. El error es la diferencia con el valor observado en los años restantes, como porcentaje de ese valor.
 
 | Método | Error típico (mediana) | Series en que ParetoSwarm se equivoca menos |
 |---|---|---|
 | **ParetoSwarm** | **10,1 %** | – |
-| Bader et al. (2018) | 11,5 % | 22 de 46 (2 empates) |
-| Murphy et al. (2025) | 11,4 % | 18 de 46 |
-| Umbral fijo en el cuantil 80 % | 14,0 % | 28 de 46 |
-| Umbral fijo en el cuantil 90 % | 11,8 % | 23 de 46 (3 empates) |
-| Umbral fijo en el cuantil 95 % | 9,6 % | 19 de 46 |
+| Bader et al. (2018) | 11,5 % | 22 de 46 |
+| Murphy et al. (2025) | 11,4 % | 20 de 46 |
 
-ParetoSwarm usa `agrupar="tests"`. Los tres métodos automáticos buscan desde el cuantil 90 %, y todos ajustan la cola con todos los excesos.
+Los tres buscan desde el cuantil 90 % y ajustan la cola con todos los excesos. ParetoSwarm es la librería tal cual, con `agrupar="tests"` y PSO en todos los ajustes. Los otros dos ajustan la cola por máxima verosimilitud.
 
-- **ParetoSwarm rinde parecido a Bader y a Murphy.** Su error típico es algo menor, pero la diferencia es chica: con Bader gana en tantas series como pierde, y Murphy le gana en 28 de 46. En los tres casos simulados de arriba también rinden parecido: ParetoSwarm se equivoca entre 2 % y 4 %, Bader entre 2 % y 5 %, y Murphy entre 1 % y 7 %.
-- **En estas series, un buen umbral fijo alcanza.** El del 95 % rinde igual o un poco mejor. El problema es que no se sabe de antemano cuál es el bueno: en los casos simulados de arriba, ese mismo umbral llega a equivocarse 47 %, y ParetoSwarm, 3 %.
-- **Murphy es mejor cuando la cola empieza antes del cuantil 90 %**, como en muchos de los casos simulados por sus autores, con datos independientes. Ahí el error de ParetoSwarm es 56 % mayor si busca desde el 90 %, y 12 % mayor si busca desde el 5 %.
+- **Rinden parecido.** El error típico de ParetoSwarm es algo menor, pero serie por serie Bader se equivoca menos en 24 de 46 y Murphy, en 26.
+
+- **Murphy es mejor cuando la cola empieza antes del cuantil 90 %**, como en la mayoría de los casos simulados por sus autores, con datos independientes. Ahí el error de ParetoSwarm es 56 % mayor si busca desde el 90 %, y 12 % mayor si busca desde el 5 %.
 
 Detalle: [`experimentos/agrupamiento.ipynb`](experimentos/agrupamiento.ipynb) y [`experimentos/murphy.ipynb`](experimentos/murphy.ipynb).
 
@@ -170,33 +167,13 @@ En las mismas 46 series, `agrupar="tests"` tiene en promedio 43 % menos de error
 ![Error según el umbral y los datos del ajuste](experimentos/resultados/agrupamiento_umbral.png)
 
 - **La mejora no es exclusiva de ParetoSwarm.** Los demás métodos también se equivocan menos al ajustar con todos los excesos.
-- **Con el método de la tesis, ParetoSwarm supera a las reglas de 80 % y 90 %** en 42 y 37 de las 46 series. Buena parte de esa ventaja venía del sesgo de los máximos, que es menor con umbrales altos.
 - **Agrupar en los tests casi no cambia la precisión.** Corrige el exceso de rechazos con datos dependientes, que en las simulaciones fue chico: cerca de 8 % en lugar de 5 %.
 
 Detalle: [`experimentos/agrupamiento.ipynb`](experimentos/agrupamiento.ipynb).
 
-### Series cortas: equivale a una regla fija
-
-Estas pruebas usan el método de la tesis. Con pocos datos el umbral no tiene margen para subir. Con temperaturas de siete ciudades, un modelo por mes y 9 años de ajuste, unos 279 datos, ParetoSwarm empata con el umbral fijo:
-
-| Método | Error absoluto mediano (°C) | Error mediano (°C) | Errores de más de 10 °C |
-|---|---|---|---|
-| **ParetoSwarm** | 1,10 | -0,55 | 7 |
-| Umbral automático + SciPy en lugar de PSO | 1,10 | -0,55 | 7 |
-| POT con umbral en el cuantil 80 % + SciPy | 1,10 | -0,48 | 2 |
-| POT con umbral en el cuantil 90 % + SciPy | 1,11 | -0,56 | 7 |
-| POT con umbral en el cuantil 90 % + momentos ponderados | 1,33 | 0,18 | 9 |
-| Máximos por bloque (GEV) | 1,18 | -0,45 | 65 |
-| Distribución normal | 1,48 | 0,30 | 0 |
-| Cuantil empírico | 1,06 | -0,90 | 0 |
-
-En muestras chicas, PSO tiene una ventaja sobre SciPy: respeta siempre ξ ≥ -1. Con 15 excesos, SciPy no lo hace en entre el 8 % y el 42 % de las muestras simuladas, según ξ. Eso no cambió la precisión final, y PSO es entre 3 y 6 veces más lento.
-
-Detalle: [`experimentos/comparacion.ipynb`](experimentos/comparacion.ipynb).
-
 ### Repetir las pruebas
 
-Tardan unas tres horas en total.
+Pueden tardar unas horas.
 
 ```bash
 git clone https://github.com/TomasMacrade/ParetoSwarm.git
@@ -205,7 +182,6 @@ pip install -e ".[experimentos]"
 python experimentos/umbral.py
 python experimentos/murphy.py
 python experimentos/agrupamiento.py
-python experimentos/comparacion.py
 ```
 
 Los datos se descargan al ejecutar las pruebas; no están incluidos en el repositorio. Provienen de la Oficina de Meteorología de Australia, recopilados por [TidyTuesday](https://github.com/rfordatascience/tidytuesday/tree/main/data/2020/2020-01-07), y de la serie de The Battery, Nueva York, de los ejemplos de [`pyextremes`](https://github.com/georgebv/pyextremes-notebooks). Las demás series reales vienen de paquetes de R: `airGR`, `extRemes`, `FlowScreen`, `hydroTSM`, `hydrostats`, `ismev`, `lfstat`, `mev` y `qrmdata`. Los casos simulados de Murphy et al. son de [su repositorio](https://github.com/conor-murphy4/automated_threshold_selection).
@@ -222,11 +198,8 @@ También se ejecutan en GitHub en cada cambio.
 ## Limitaciones
 
 - Con pocos excesos no mejora a un umbral fijo.
-- Nunca baja del umbral inicial. Si la cola empieza antes del cuantil 90 %, desperdicia datos y puede estimar bastante peor que otros métodos automáticos. En ese caso conviene bajar `cuantil_inicial`.
 - Se detiene en el primer umbral que pasa los tests, sin corregir por haber probado varios.
-- No calcula intervalos de confianza. Con pocos excesos, la incertidumbre puede ser grande.
 - Que los tests no rechacen el ajuste no demuestra que sea bueno, sobre todo con pocos datos.
-- No incluye los datos de ACUMAR ni reproduce los resultados de la tesis.
 
 ## Antecedentes
 

@@ -23,7 +23,7 @@ import pandas as pd
 from numpy.typing import NDArray
 from scipy import stats
 
-from comparacion import CARPETA, RESULTADOS, AjustadorScipy, cargar_temperaturas
+from comun import CARPETA, RESULTADOS, AjustadorScipy, cargar_temperaturas
 from paretoswarm import GPD, AjustadorPSO, SelectorUmbral
 from paretoswarm.bondad import anderson_darling, valores_p
 from paretoswarm.dependencia import maximos_independientes, probabilidad_no_excedencia
