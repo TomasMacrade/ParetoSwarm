@@ -129,11 +129,11 @@ Este código es una reimplementación, no el original de 2023. Esto implica que 
 
 ### Si la regla es mala, buscar el umbral evita errores grandes
 
-![Error en cuatro casos simulados](experimentos/resultados/umbral_casos.png)
+![Error en cuatro casos simulados](experimentos/resultados/umbral_casos_todos.png)
 
-El gráfico usa el método de la tesis (`agrupar="siempre"`). En tres casos diseñados para que la cola empiece por encima del cuantil 90 %, ParetoSwarm se equivoca entre 3 % y 10 %, y el umbral fijo del 90 %, entre 7 % y 133 %. En el caso de control, donde la regla ya es adecuada, rinden parecido.
+El gráfico usa la opción recomendada, `agrupar="tests"`. En los tres casos diseñados para que la cola empiece por encima del cuantil 90 %, ParetoSwarm desde el 90 % se equivoca entre 2 % y 4 %, y el umbral fijo del 90 %, entre 4 % y 121 %. En el caso de control, donde la regla ya es adecuada, rinden parecido.
 
-Con `agrupar="tests"` la conclusión es la misma: ParetoSwarm se equivoca entre 2 % y 4 %, y el umbral fijo del 90 %, entre 4 % y 121 %.
+Con el método de la tesis, `agrupar="siempre"`, el error de ParetoSwarm es mayor, entre 3 % y 10 %, pero la conclusión es la misma: el umbral fijo del 90 % se equivoca entre 7 % y 133 %.
 
 Detalle: [`experimentos/umbral.ipynb`](experimentos/umbral.ipynb).
 
