@@ -137,35 +137,43 @@ Con el método de la tesis, `agrupar="siempre"`, el error de ParetoSwarm es mayo
 
 Detalle: [`experimentos/umbral.ipynb`](experimentos/umbral.ipynb).
 
+### Da resultados parecidos a los del estado del arte
+
+Hay otros métodos que eligen el umbral automáticamente. Comparé ParetoSwarm con dos que representan bien el estado del arte:
+
+- **[Bader et al. (2018)](https://doi.org/10.1214/17-AOAS1092)** también usa tests de bondad de ajuste, pero prueba muchos umbrales y corrige por hacer varios tests seguidos. Ya existía cuando escribí la tesis, de 2023.
+- **[Murphy et al. (2025)](https://doi.org/10.1080/00401706.2024.2421744)** no usa tests: elige el umbral donde los cuantiles del modelo quedan más cerca de los datos. Es posterior a la tesis; el preprint es de octubre de 2023.
+
+Sumé también los umbrales fijos, que son la práctica habitual. La prueba usa 46 series diarias reales de ríos, lluvia, temperatura, viento, nivel del mar y finanzas. Cada método se ajusta con una parte de los años y estima el valor que se supera 1 de cada 1000 días. El error es la diferencia con el valor observado en los años restantes, como porcentaje de ese valor.
+
+| Método | Error típico (mediana) | Series en que ParetoSwarm se equivoca menos |
+|---|---|---|
+| **ParetoSwarm** | **10,1 %** | – |
+| Bader et al. (2018) | 11,5 % | 22 de 46 (2 empates) |
+| Murphy et al. (2025) | 11,4 % | 18 de 46 |
+| Umbral fijo en el cuantil 80 % | 14,0 % | 28 de 46 |
+| Umbral fijo en el cuantil 90 % | 11,8 % | 23 de 46 (3 empates) |
+| Umbral fijo en el cuantil 95 % | 9,6 % | 19 de 46 |
+
+ParetoSwarm usa `agrupar="tests"`. Los tres métodos automáticos buscan desde el cuantil 90 %, y todos ajustan la cola con todos los excesos.
+
+- **ParetoSwarm rinde parecido a Bader y a Murphy.** Su error típico es algo menor, pero la diferencia es chica: con Bader gana en tantas series como pierde, y Murphy le gana en 28 de 46. En los tres casos simulados de arriba también rinden parecido: ParetoSwarm se equivoca entre 2 % y 4 %, Bader entre 2 % y 5 %, y Murphy entre 1 % y 7 %.
+- **En estas series, un buen umbral fijo alcanza.** El del 95 % rinde igual o un poco mejor. El problema es que no se sabe de antemano cuál es el bueno: en los casos simulados de arriba, ese mismo umbral llega a equivocarse 47 %, y ParetoSwarm, 3 %.
+- **Murphy es mejor cuando la cola empieza antes del cuantil 90 %**, como en muchos de los casos simulados por sus autores, con datos independientes. Ahí el error de ParetoSwarm es 56 % mayor si busca desde el 90 %, y 12 % mayor si busca desde el 5 %.
+
+Detalle: [`experimentos/agrupamiento.ipynb`](experimentos/agrupamiento.ipynb) y [`experimentos/murphy.ipynb`](experimentos/murphy.ipynb).
+
 ### Ajustar con todos los excesos reduce el error casi a la mitad
 
-Probé las opciones en 46 series diarias reales de ríos, lluvia, temperatura, viento, nivel del mar y finanzas. Para el valor que se supera 1 de cada 1000 días, `agrupar="tests"` tiene en promedio 43 % menos de error absoluto que el método de la tesis, y mejora en 40 de las 46 series. Con la pérdida de cuantil, que incluye el azar propio de los datos, la mejora es menor: 6 % en promedio, y menos de 1 % en la serie mediana.
+En las mismas 46 series, `agrupar="tests"` tiene en promedio 43 % menos de error absoluto que el método de la tesis, `agrupar="siempre"`, y mejora en 40. El error típico de ParetoSwarm baja de 17,1 % a 10,1 %. Con la pérdida de cuantil, que incluye el azar propio de los datos, la mejora es menor: 6 % en promedio, y menos de 1 % en la serie mediana.
 
 ![Error según el umbral y los datos del ajuste](experimentos/resultados/agrupamiento_umbral.png)
 
-La tabla muestra el cambio medio del error de ParetoSwarm respecto de cada alternativa, y en cuántas series se equivoca menos. En cada columna, todos los métodos usan los mismos datos para el ajuste final:
-
-| Alternativa | Con los máximos de cada grupo (tesis) | Con todos los excesos |
-|---|---|---|
-| Umbral fijo en el cuantil 80 % | -54 % (42 de 46) | -23 % (28 de 46) |
-| Umbral fijo en el cuantil 90 % | -21 % (37 de 46) | -3 % (23 de 46) |
-| Umbral fijo en el cuantil 95 % | +13 % (18 de 46) | +5 % (19 de 46) |
-| Bader et al. (2018), desde el 90 % | -2 % (26 de 46) | -2 % (22 de 46) |
-| Murphy et al. (2025), desde el 90 % | +7 % (19 de 46) | +3 % (18 de 46) |
-
-- **Con el método de la tesis**, ParetoSwarm supera a las reglas de 80 % y 90 %.
-- **Con todos los excesos, casi todos los métodos empatan en estas series.** Buena parte de la ventaja anterior venía del sesgo de los máximos, que es menor con umbrales altos. Buscar el umbral sirve sobre todo como protección para cuando la regla es mala, como en las simulaciones.
+- **La mejora no es exclusiva de ParetoSwarm.** Los demás métodos también se equivocan menos al ajustar con todos los excesos.
+- **Con el método de la tesis, ParetoSwarm supera a las reglas de 80 % y 90 %** en 42 y 37 de las 46 series. Buena parte de esa ventaja venía del sesgo de los máximos, que es menor con umbrales altos.
 - **Agrupar en los tests casi no cambia la precisión.** Corrige el exceso de rechazos con datos dependientes, que en las simulaciones fue chico: cerca de 8 % en lugar de 5 %.
 
 Detalle: [`experimentos/agrupamiento.ipynb`](experimentos/agrupamiento.ipynb).
-
-### En contexto
-
-La tesis es de 2023. Frente a un método automático disponible en ese momento, el de Bader et al. (2018), ParetoSwarm es competitivo en estas pruebas: empatan cuando ambos buscan desde el cuantil 90 %.
-
-Después se publicó el de [Murphy, Tawn y Varty (2025)](https://doi.org/10.1080/00401706.2024.2421744), cuyo preprint es de octubre de 2023. En los casos simulados de esos autores, con datos independientes, su método estima mejor. La mayor parte de la diferencia se debe a que ahí la cola suele empezar mucho antes del cuantil 90 %, donde ParetoSwarm empieza a buscar: su error es 56 % mayor desde el 90 %, y 12 % mayor desde el 5 %. En las 46 series reales rinden parecido cuando ambos buscan desde el 90 %, con una leve ventaja para el de ellos.
-
-Detalle: [`experimentos/murphy.ipynb`](experimentos/murphy.ipynb).
 
 ### Series cortas: equivale a una regla fija
 
