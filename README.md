@@ -1,181 +1,188 @@
 # ParetoSwarm
 
-![Días de enero extremadamente calurosos en Sídney, detectados con ParetoSwarm](docs/portada.png)
+**English** | [Español](README.es.md)
 
-Detección automática de valores extremos en series temporales. Responde a la pregunta: **¿a partir de qué valor un dato es tan raro que solo se supera con probabilidad p?**
+![Extremely hot January days in Sydney, detected with ParetoSwarm](docs/portada_en.png)
 
-Implementa en Python el algoritmo de mi tesis de licenciatura, [*Detección automática de valores meteorológicos extremos en la cuenca Matanza-Riachuelo*](docs/tesis.pdf) (Universidad Nacional Guillermo Brown, 2023. Director: Dr. Juan Domingo González).
+Automatic detection of extreme values in time series. It answers the question: **above what value is a data point so rare that it is only exceeded with probability p?**
 
-## Instalación
+It is a Python implementation of the algorithm from my undergraduate thesis (*tesis de licenciatura*), [*Detección automática de valores meteorológicos extremos en la cuenca Matanza-Riachuelo*](docs/tesis.pdf) (Universidad Nacional Guillermo Brown, Argentina, 2023. Advisor: Dr. Juan Domingo González).
 
-Requiere Python 3.10 o posterior.
+> The thesis, the notebooks, the charts, and the names and documentation in the code are in Spanish. This page explains the ones you need to use the library.
+
+## Installation
+
+Requires Python 3.10 or later.
 
 ```bash
 pip install git+https://github.com/TomasMacrade/ParetoSwarm.git
 ```
 
-## Uso
+## Usage
 
 ```python
 import numpy as np
 from paretoswarm import AjustadorPSO, DetectorExtremos
 
-# Serie inventada: 2000 días de temperaturas
+# Made-up series: 2000 days of temperatures
 rng = np.random.default_rng(0)
-temperaturas = rng.normal(25, 4, size=2000)
-fechas = np.datetime64("2018-01-01") + np.arange(2000)
+temperatures = rng.normal(25, 4, size=2000)
+dates = np.datetime64("2018-01-01") + np.arange(2000)
 
 detector = DetectorExtremos(
-    probabilidad=0.001,                  # se supera 1 de cada 1000 días
-    distancia=4,                         # días que separan dos eventos
-    cuantil_inicial=0.9,                 # dónde empieza a buscar el umbral
-    agrupar="tests",                     # recomendado; ver «Cómo funciona»
-    ajustador=AjustadorPSO(semilla=0),   # resultados reproducibles
+    probabilidad=0.001,                  # exceeded on 1 in 1000 days
+    distancia=4,                         # days separating two events
+    cuantil_inicial=0.9,                 # where the threshold search starts
+    agrupar="tests",                     # recommended; see "How it works"
+    ajustador=AjustadorPSO(semilla=0),   # random seed, for reproducible results
 )
-detector.ajustar(temperaturas, tiempos=fechas)
+detector.ajustar(temperatures, tiempos=dates)  # fit
 
-detector.umbral_extremo_                 # valor a partir del cual es extremo
-detector.predecir(temperaturas)          # True en cada dato extremo
-detector.probabilidad_extremo([36, 37])  # probabilidad de superar cada valor
-detector.resultado_umbral_               # umbral u, parámetros y tests
+detector.umbral_extremo_                 # value above which a point is extreme
+detector.predecir(temperatures)          # True for each extreme point
+detector.probabilidad_extremo([36, 37])  # probability of exceeding each value
+detector.resultado_umbral_               # threshold u, parameters and tests
 ```
 
-Para valores inusualmente bajos, usá `cola="inferior"`.
+For unusually low values, use `cola="inferior"` (lower tail).
 
-El modelo supone que la distribución no cambia en el tiempo. Si hay estacionalidad, conviene ajustar un detector por mes, como en la tesis.
+The model assumes that the distribution does not change over time. If there is seasonality, it is better to fit one detector per month, as in the thesis.
 
-## Cómo funciona
+## How it works
 
-La idea es encontrar el umbral a partir del cual los datos se comportan como una cola, modelar esa cola y usarla para estimar valores extremos.
+The idea is to find the threshold above which the data behave like a tail, model that tail, and use it to estimate extreme values.
 
-**1. Elegir el umbral**
+**1. Choose the threshold**
 
-- Empieza en un cuantil de los datos: el 90 %, salvo que se indique otro en `cuantil_inicial`.
-- Toma los datos que superan el umbral. Según `agrupar`, usa todos o solo el máximo de cada grupo de datos cercanos en el tiempo.
-- Les ajusta una distribución generalizada de Pareto (GPD), con optimización por enjambre de partículas (PSO) en su variante *local best*.
-- Evalúa el ajuste con los tests de Anderson-Darling y Cramér-von Mises. Si alguno lo rechaza, sube un poco el umbral y repite.
-- Se detiene en el primer umbral que pasa los tests. Si para seguir subiendo tuviera que quedarse con menos de `min_excesos` datos, vuelve al umbral inicial y muestra una advertencia. `resultado_umbral_.convergio` indica si se superaron los tests.
+- It starts at a quantile of the data: 90%, unless another one is given in `cuantil_inicial`.
+- It takes the data above the threshold. Depending on `agrupar`, it uses all of them or only the maximum of each cluster of points close in time.
+- It fits a generalized Pareto distribution (GPD) to them, using the *local best* variant of particle swarm optimization (PSO).
+- It checks the fit with the Anderson-Darling and Cramér-von Mises tests. If either rejects it, it raises the threshold slightly and tries again.
+- It stops at the first threshold that passes the tests. If going higher would leave fewer than `min_excesos` points, it goes back to the initial threshold and shows a warning. `resultado_umbral_.convergio` tells you whether the tests were passed.
 
-**2. Ajustar la cola**
+**2. Fit the tail**
 
-- Con `agrupar="tests"`, vuelve a ajustar la GPD con todos los datos que superan el umbral elegido, sin agrupar.
-- Con las otras opciones, conserva el ajuste de la etapa anterior.
+- With `agrupar="tests"`, it fits the GPD again using all the data above the chosen threshold, without clustering.
+- With the other options, it keeps the fit from the previous step.
 
-**3. Estimar el valor extremo**
+**3. Estimate the extreme value**
 
-- Busca el valor que se supera con la `probabilidad` pedida.
+- It finds the value that is exceeded with the requested `probabilidad`.
 
-### Qué se puede configurar
+### What you can configure
 
-| Parámetro | Por defecto | Para qué sirve |
+| Parameter | Default | What it does |
 |---|---|---|
-| `probabilidad` | `0.001` | Qué tan raro debe ser un valor para considerarse extremo |
-| `cuantil_inicial` | `0.9` | Dónde empieza la búsqueda del umbral |
-| `agrupar` | `"siempre"` | En qué pasos se agrupan los datos cercanos |
-| `distancia` | `4` | Separación mínima entre grupos, en días si se indican fechas |
-| `separacion` | igual a `distancia` | Cada cuántos datos se toman muestras para estimar la probabilidad del umbral |
-| `significacion` | `0.25` | Exigencia de los tests: cuanto mayor, más fácil es que rechacen un umbral |
-| `min_excesos` | `20` | Cantidad mínima de datos que debe conservar el umbral al subir |
-| `cola` | `"superior"` | Buscar valores altos (`"superior"`) o bajos (`"inferior"`) |
-| `ajustador` | PSO | Método para ajustar la GPD |
+| `probabilidad` (probability) | `0.001` | How rare a value must be to count as extreme |
+| `cuantil_inicial` (initial quantile) | `0.9` | Where the threshold search starts |
+| `agrupar` (cluster) | `"siempre"` | In which steps nearby points are clustered |
+| `distancia` (distance) | `4` | Minimum separation between clusters, in days if dates are given |
+| `separacion` (spacing) | same as `distancia` | How many points apart to sample when estimating the probability of the threshold |
+| `significacion` (significance) | `0.25` | How strict the tests are: the higher it is, the more easily they reject a threshold |
+| `min_excesos` (minimum excesses) | `20` | Minimum number of points the threshold must keep as it rises |
+| `cola` (tail) | `"superior"` | Look for high (`"superior"`) or low (`"inferior"`) values |
+| `ajustador` (fitter) | PSO | Method used to fit the GPD |
 
-### ¿Dónde empezar a buscar?
+### Where should the search start?
 
-El umbral puede subir, pero nunca baja de `cuantil_inicial`. Por eso conviene elegirlo según los datos:
+The threshold can rise, but it never goes below `cuantil_inicial`. So it is best to choose it based on your data:
 
-- **Si la cola puede empezar antes del 90 %**, bajalo, por ejemplo a `0.8` o `0.5`. Así se aprovechan más datos.
-- **Si lo bajás demasiado**, los tests pueden aceptar un umbral que todavía no es cola, sobre todo con pocos datos.
+- **If the tail may start below the 90% quantile**, lower it, for example to `0.8` or `0.5`. This makes use of more data.
+- **If you lower it too much**, the tests may accept a threshold that is not in the tail yet, especially with little data.
 
-Ante la duda, probá con más de un valor y compará los resultados.
+When in doubt, try more than one value and compare the results.
 
-### ¿Agrupar los datos cercanos?
+### Should nearby points be clustered?
 
-Por ejemplo, los días de una ola de calor no son independientes. Agruparlos significa quedarse solo con el más extremo de cada ola. El parámetro `agrupar` define en qué pasos se hace:
+The days of a heat wave, for example, are not independent. Clustering them means keeping only the most extreme day of each wave. The `agrupar` parameter sets the steps in which this is done:
 
-| Opción | Al elegir el umbral | En el ajuste final |
+| Option | When choosing the threshold | In the final fit |
 |---|---|---|
-| `"siempre"` | máximo de cada grupo | máximo de cada grupo |
-| `"tests"` | máximo de cada grupo | todos los datos sobre el umbral |
-| `"nunca"` | todos los datos sobre el umbral | todos los datos sobre el umbral |
+| `"siempre"` (always) | maximum of each cluster | maximum of each cluster |
+| `"tests"` | maximum of each cluster | all the data above the threshold |
+| `"nunca"` (never) | all the data above the threshold | all the data above the threshold |
 
-- **`"siempre"` es el método de la tesis**, y el valor por defecto para reproducirla.
-- **`"tests"` es la opción recomendada.** Fawcett y Walshaw (2007) muestran que usar solo los máximos puede sesgar las estimaciones, y proponen ajustar con todos los excesos. No conocía ese trabajo cuando escribí la tesis, pero lo incluí en esta implementación.
-- **`"nunca"` es para datos independientes.** Los tests suponen independencia: si los datos dependen entre sí, tienden a rechazar de más (Gleser y Moore, 1983).
+- **`"siempre"` is the method from the thesis**, and the default so that it can be reproduced.
+- **`"tests"` is the recommended option.** Fawcett and Walshaw (2007) show that using only the maxima can bias the estimates, and propose fitting all the excesses. I did not know that paper when I wrote the thesis, but I included the idea in this implementation.
+- **`"nunca"` is for independent data.** The tests assume independence: if the data are dependent, they tend to reject too often (Gleser and Moore, 1983).
 
-### Módulos
+### Modules
 
-| Módulo | Contenido | Tesis |
+| Module | Contents | Thesis section |
 |---|---|---|
-| `paretoswarm.detector` | Algoritmo completo | 5.1 |
-| `paretoswarm.dependencia` | Independencia y probabilidad del umbral | 2.3 y 2.4 |
-| `paretoswarm.distribuciones` | GPD y verosimilitud | 2.2 y 3 |
-| `paretoswarm.ajuste` | PSO *local best* | 3.3 |
-| `paretoswarm.bondad` | Tests de bondad de ajuste | 4 |
-| `paretoswarm.umbral` | Elección automática del umbral | 4 |
+| `paretoswarm.detector` | Full algorithm | 5.1 |
+| `paretoswarm.dependencia` | Independence and probability of the threshold | 2.3 and 2.4 |
+| `paretoswarm.distribuciones` | GPD and likelihood | 2.2 and 3 |
+| `paretoswarm.ajuste` | *Local best* PSO | 3.3 |
+| `paretoswarm.bondad` | Goodness-of-fit tests | 4 |
+| `paretoswarm.umbral` | Automatic threshold selection | 4 |
 
-Cada módulo se puede usar por separado. Para reemplazar PSO por otro método, pasá en `ajustador` cualquier objeto con un método `ajustar` compatible con `AjustadorGPD`.
+Each module can be used on its own. To replace PSO with another method, pass as `ajustador` any object with an `ajustar` method compatible with `AjustadorGPD`.
 
-## Diferencias con la tesis
+## Differences from the thesis
 
-Este código es una reimplementación, no el original de 2023. Esto implica que hay cambios:
+This code is a reimplementation, not the original from 2023, so there are some changes:
 
-- La opción `agrupar="tests"` no estaba en la tesis.
-- Los excesos se normalizan antes de aplicar PSO, para que el resultado no dependa de la unidad de medida.
-- Los factores aleatorios de PSO se sortean en cada iteración, para cada partícula y parámetro.
-- Los valores críticos se calculan con la teoría asintótica, en lugar de leerse de la tabla de Choulakian y Stephens.
-- El umbral deja de subir si quedarían menos de 20 excesos independientes (`min_excesos`). Si no se superaron los tests, se usa el inicial.
+- The `agrupar="tests"` option was not in the thesis.
+- Excesses are normalized before applying PSO, so that the result does not depend on the unit of measurement.
+- The random factors in PSO are drawn at every iteration, for each particle and parameter.
+- Critical values are computed from asymptotic theory instead of being read from the table by Choulakian and Stephens.
+- The threshold stops rising if fewer than 20 independent excesses would remain (`min_excesos`). If the tests were not passed, the initial threshold is used.
 
-## ¿Cuándo conviene usarlo?
+## When is it useful?
 
-**Cuando hay muchos datos y no se sabe dónde empieza la cola.** Lo habitual es fijar el umbral con una regla, como el cuantil 90 %. Si la cola empieza más arriba, esa regla puede fallar mucho; ParetoSwarm sube el umbral hasta encontrarla.
+**When there is plenty of data and you do not know where the tail starts.** The usual approach is to set the threshold with a rule, such as the 90% quantile. If the tail starts higher up, that rule can fail badly; ParetoSwarm raises the threshold until it finds the tail.
 
-### Si la regla es mala, buscar el umbral evita errores grandes
+### If the rule is wrong, searching for the threshold avoids large errors
 
-![Error en cuatro casos simulados](experimentos/resultados/umbral_casos_todos.png)
+![Error in four simulated cases](experimentos/resultados/umbral_casos_todos.png)
 
-El gráfico usa la opción recomendada, `agrupar="tests"`. En los tres casos diseñados para que la cola empiece por encima del cuantil 90 %, ParetoSwarm desde el 90 % se equivoca entre 2 % y 5 %, y el umbral fijo del 90 %, entre 4 % y 121 %. En el caso de control, donde la regla ya es adecuada, rinden parecido.
+*Median error when estimating the value exceeded 1 in 1000 times, in 60 simulated series of 10,000 points. From left to right: control (exponential), different tail above the 95% quantile, mixture with 5% from another population, and mixture with 2%. "Desde" means "starting at"; "umbral fijo" means "fixed threshold".*
 
-Con el método de la tesis, `agrupar="siempre"`, el error de ParetoSwarm es mayor, entre 3 % y 10 %, pero la conclusión es la misma: el umbral fijo del 90 % se equivoca entre 7 % y 133 %.
+The chart uses the recommended option, `agrupar="tests"`. In the three cases designed so that the tail starts above the 90% quantile, ParetoSwarm starting at 90% has an error of 2% to 5%, while the fixed 90% threshold has an error of 4% to 121%. In the control case, where the rule is already adequate, they perform similarly.
 
-Detalle: [`experimentos/umbral.ipynb`](experimentos/umbral.ipynb).
+With the method from the thesis, `agrupar="siempre"`, the error of ParetoSwarm is larger, from 3% to 10%, but the conclusion is the same: the error of the fixed 90% threshold ranges from 7% to 133%.
 
-### Da resultados parecidos a los del estado del arte
+Details: [`experimentos/umbral.ipynb`](experimentos/umbral.ipynb).
 
-Hay otros métodos que eligen el umbral automáticamente. Comparé ParetoSwarm con dos que representan bien el estado del arte:
+### Its results are similar to the state of the art
 
-- **[Bader et al. (2018)](https://doi.org/10.1214/17-AOAS1092)** también usa tests de bondad de ajuste, pero prueba muchos umbrales y corrige por hacer varios tests seguidos. Ya existía cuando escribí la tesis, de 2023.
-- **[Murphy et al. (2025)](https://doi.org/10.1080/00401706.2024.2421744)** no usa tests: elige el umbral donde los cuantiles del modelo quedan más cerca de los datos. Es posterior a la tesis; el preprint es de octubre de 2023.
+There are other methods that choose the threshold automatically. I compared ParetoSwarm with two that represent the state of the art well:
 
-La prueba usa 46 series diarias reales de ríos, lluvia, temperatura, viento, nivel del mar y finanzas. Cada método se ajusta con una parte de los años y estima el valor que se supera 1 de cada 1000 días. El error es la diferencia con el valor observado en los años restantes, como porcentaje de ese valor.
+- **[Bader et al. (2018)](https://doi.org/10.1214/17-AOAS1092)** also uses goodness-of-fit tests, but tries many thresholds and corrects for running several tests in a row. It already existed when I wrote the thesis, in 2023.
+- **[Murphy et al. (2025)](https://doi.org/10.1080/00401706.2024.2421744)** does not use tests: it chooses the threshold at which the quantiles of the model are closest to the data. It came after the thesis; the preprint is from October 2023.
 
-| Método | Error típico (mediana) | Series en que ParetoSwarm se equivoca menos |
+The comparison uses 46 real daily series of rivers, rainfall, temperature, wind, sea level and finance. Each method is fitted on some of the years and estimates the value exceeded on 1 in 1000 days. The error is the difference from the value observed in the remaining years, as a percentage of that value.
+
+| Method | Typical error (median) | Series where ParetoSwarm has a smaller error |
 |---|---|---|
-| **ParetoSwarm** | **10,1 %** | – |
-| Bader et al. (2018) | 11,5 % | 22 de 46 |
-| Murphy et al. (2025) | 11,4 % | 20 de 46 |
+| **ParetoSwarm** | **10.1%** | – |
+| Bader et al. (2018) | 11.5% | 22 of 46 |
+| Murphy et al. (2025) | 11.4% | 20 of 46 |
 
-Los tres buscan desde el cuantil 90 % y ajustan la cola con todos los excesos. ParetoSwarm es la librería tal cual, con `agrupar="tests"` y PSO en todos los ajustes. Los otros dos ajustan la cola por máxima verosimilitud.
+All three start searching at the 90% quantile and fit the tail with all the excesses. ParetoSwarm is the library as is, with `agrupar="tests"` and PSO in every fit. The other two fit the tail by maximum likelihood.
 
-- **Rinden parecido.** El error típico de ParetoSwarm es algo menor, pero serie por serie Bader se equivoca menos en 24 de 46 y Murphy, en 26.
+- **They perform similarly.** The typical error of ParetoSwarm is slightly smaller, but series by series Bader has a smaller error in 24 of 46, and Murphy in 26.
+- **Murphy is better when the tail starts below the 90% quantile**, as in most of the cases simulated by its authors, with independent data. There, the error of ParetoSwarm is 56% larger if it starts at 90%, and 12% larger if it starts at 5%.
 
-- **Murphy es mejor cuando la cola empieza antes del cuantil 90 %**, como en la mayoría de los casos simulados por sus autores, con datos independientes. Ahí el error de ParetoSwarm es 56 % mayor si busca desde el 90 %, y 12 % mayor si busca desde el 5 %.
+Details: [`experimentos/agrupamiento.ipynb`](experimentos/agrupamiento.ipynb) and [`experimentos/murphy.ipynb`](experimentos/murphy.ipynb).
 
-Detalle: [`experimentos/agrupamiento.ipynb`](experimentos/agrupamiento.ipynb) y [`experimentos/murphy.ipynb`](experimentos/murphy.ipynb).
+### Fitting all the excesses cuts the error almost in half
 
-### Ajustar con todos los excesos reduce el error casi a la mitad
+On the same 46 series, the absolute error with `agrupar="tests"` is on average 43% smaller than with the method from the thesis, `agrupar="siempre"`, and it improves in 40 of them. The typical error of ParetoSwarm drops from 17.1% to 10.1%. With the quantile loss, which includes the randomness of the data themselves, the improvement is smaller: 6% on average, and less than 1% in the median series.
 
-En las mismas 46 series, `agrupar="tests"` tiene en promedio 43 % menos de error absoluto que el método de la tesis, `agrupar="siempre"`, y mejora en 40. El error típico de ParetoSwarm baja de 17,1 % a 10,1 %. Con la pérdida de cuantil, que incluye el azar propio de los datos, la mejora es menor: 6 % en promedio, y menos de 1 % en la serie mediana.
+![Error by threshold and by the data used in the fit](experimentos/resultados/agrupamiento_umbral.png)
 
-![Error según el umbral y los datos del ajuste](experimentos/resultados/agrupamiento_umbral.png)
+*Median absolute error (%) by the quantile used as threshold, in 46 real series, for the value exceeded on 1 in 1000 days. Gray: fit with the maximum of each cluster. Blue: fit with all the excesses.*
 
-- **La mejora no es exclusiva de ParetoSwarm.** Los demás métodos también se equivocan menos al ajustar con todos los excesos.
-- **Agrupar en los tests casi no cambia la precisión.** Corrige el exceso de rechazos con datos dependientes, que en las simulaciones fue chico: cerca de 8 % en lugar de 5 %.
+- **The improvement is not exclusive to ParetoSwarm.** The other methods also have smaller errors when fitting all the excesses.
+- **Clustering in the tests barely changes the accuracy.** It corrects the excess of rejections with dependent data, which was small in the simulations: about 8% instead of 5%.
 
-Detalle: [`experimentos/agrupamiento.ipynb`](experimentos/agrupamiento.ipynb).
+Details: [`experimentos/agrupamiento.ipynb`](experimentos/agrupamiento.ipynb).
 
-### Repetir las pruebas
+### Reproducing the experiments
 
-Pueden tardar unas horas.
+They may take a few hours.
 
 ```bash
 git clone https://github.com/TomasMacrade/ParetoSwarm.git
@@ -186,7 +193,7 @@ python experimentos/murphy.py
 python experimentos/agrupamiento.py
 ```
 
-Los datos se descargan al ejecutar las pruebas; no están incluidos en el repositorio. Provienen de la Oficina de Meteorología de Australia, recopilados por [TidyTuesday](https://github.com/rfordatascience/tidytuesday/tree/main/data/2020/2020-01-07), y de la serie de The Battery, Nueva York, de los ejemplos de [`pyextremes`](https://github.com/georgebv/pyextremes-notebooks). Las demás series reales vienen de paquetes de R: `airGR`, `extRemes`, `FlowScreen`, `hydroTSM`, `hydrostats`, `ismev`, `lfstat`, `mev` y `qrmdata`. Los casos simulados de Murphy et al. son de [su repositorio](https://github.com/conor-murphy4/automated_threshold_selection).
+The data are downloaded when the experiments run; they are not included in the repository. They come from the Australian Bureau of Meteorology, compiled by [TidyTuesday](https://github.com/rfordatascience/tidytuesday/tree/main/data/2020/2020-01-07), and from the series for The Battery, New York, in the [`pyextremes`](https://github.com/georgebv/pyextremes-notebooks) examples. The other real series come from R packages: `airGR`, `extRemes`, `FlowScreen`, `hydroTSM`, `hydrostats`, `ismev`, `lfstat`, `mev` and `qrmdata`. The simulated cases of Murphy et al. are from [their repository](https://github.com/conor-murphy4/automated_threshold_selection).
 
 ## Tests
 
@@ -195,35 +202,35 @@ pip install -e ".[tests]"
 pytest
 ```
 
-También se ejecutan en GitHub en cada cambio.
+They also run on GitHub on every change.
 
-## Limitaciones
+## Limitations
 
-- Con pocos excesos no mejora a un umbral fijo.
-- Se detiene en el primer umbral que pasa los tests, sin corregir por haber probado varios.
-- Que los tests no rechacen el ajuste no demuestra que sea bueno, sobre todo con pocos datos.
+- With few excesses, it does not improve on a fixed threshold.
+- It stops at the first threshold that passes the tests, without correcting for having tried several.
+- The fact that the tests do not reject the fit does not prove that it is good, especially with little data.
 
-## Antecedentes
+## Background
 
-El método combina técnicas ya publicadas:
+The method combines published techniques:
 
-- Choulakian, V. y Stephens, M. A. (2001). Goodness-of-fit tests for the generalized Pareto distribution. *Technometrics*, 43(4). Elección del umbral con tests de ajuste.
-- Huang, Y. et al. (2019). [Generalized Pareto Model Based on Particle Swarm Optimization for Anomaly Detection](https://doi.org/10.1109/ACCESS.2019.2957806). *IEEE Access*, 7. Ajuste de la GPD con PSO.
-- Coles, S. (2001). *An Introduction to Statistical Modeling of Extreme Values*. Springer. Teoría general y tratamiento de la dependencia.
+- Choulakian, V. and Stephens, M. A. (2001). Goodness-of-fit tests for the generalized Pareto distribution. *Technometrics*, 43(4). Choosing the threshold with goodness-of-fit tests.
+- Huang, Y. et al. (2019). [Generalized Pareto Model Based on Particle Swarm Optimization for Anomaly Detection](https://doi.org/10.1109/ACCESS.2019.2957806). *IEEE Access*, 7. Fitting the GPD with PSO.
+- Coles, S. (2001). *An Introduction to Statistical Modeling of Extreme Values*. Springer. General theory and treatment of dependence.
 
-Trabajo relacionado, no citado en el texto de la tesis:
+Related work, not cited in the text of the thesis:
 
-- Bader, B., Yan, J. y Zhang, X. (2018). [Automated threshold selection for extreme value analysis via ordered goodness-of-fit tests](https://doi.org/10.1214/17-AOAS1092). *Annals of Applied Statistics*, 12(1). Consultado para la tesis. Corrige además por hacer varios tests seguidos.
-- Fawcett, L. y Walshaw, D. (2007). [Improved estimation for temporally clustered extremes](https://eprints.ncl.ac.uk/74527). *Environmetrics*, 18(2). Propone ajustar con todos los excesos. No lo conocía al escribir la tesis.
-- Gleser, L. J. y Moore, D. S. (1983). [The Effect of Dependence on Chi-Squared and Empiric Distribution Tests of Fit](https://doi.org/10.1214/aos/1176346324). *Annals of Statistics*, 11(4). Muestra que estos tests rechazan de más con datos dependientes.
-- Murphy, C., Tawn, J. A. y Varty, Z. (2025). [Automated threshold selection and associated inference uncertainty for univariate extremes](https://doi.org/10.1080/00401706.2024.2421744). *Technometrics*, 67(2). Posterior a la tesis. Elige el umbral con remuestreo, sin tests.
+- Bader, B., Yan, J. and Zhang, X. (2018). [Automated threshold selection for extreme value analysis via ordered goodness-of-fit tests](https://doi.org/10.1214/17-AOAS1092). *Annals of Applied Statistics*, 12(1). Consulted for the thesis. It also corrects for running several tests in a row.
+- Fawcett, L. and Walshaw, D. (2007). [Improved estimation for temporally clustered extremes](https://eprints.ncl.ac.uk/74527). *Environmetrics*, 18(2). Proposes fitting all the excesses. I did not know it when I wrote the thesis.
+- Gleser, L. J. and Moore, D. S. (1983). [The Effect of Dependence on Chi-Squared and Empiric Distribution Tests of Fit](https://doi.org/10.1214/aos/1176346324). *Annals of Statistics*, 11(4). Shows that these tests reject too often with dependent data.
+- Murphy, C., Tawn, J. A. and Varty, Z. (2025). [Automated threshold selection and associated inference uncertainty for univariate extremes](https://doi.org/10.1080/00401706.2024.2421744). *Technometrics*, 67(2). Published after the thesis. It chooses the threshold by resampling, without tests.
 
-La búsqueda de vecinos y la actualización de velocidades de PSO usan [`pyswarms`](https://github.com/ljvmiranda921/pyswarms).
+The neighbor search and the velocity updates in PSO use [`pyswarms`](https://github.com/ljvmiranda921/pyswarms).
 
-## Licencia
+## License
 
-El código se distribuye con la [licencia MIT](LICENSE). La licencia no incluye la tesis ([`docs/tesis.pdf`](docs/tesis.pdf)): © 2023 Tomás Macrade, todos los derechos reservados. Se puede leer y citar, pero no modificar ni redistribuir sin permiso.
+The code is distributed under the [MIT license](LICENSE). The license does not cover the thesis ([`docs/tesis.pdf`](docs/tesis.pdf)): © 2023 Tomás Macrade, all rights reserved. It may be read and cited, but not modified or redistributed without permission.
 
-## Uso de IA
+## Use of AI
 
-El desarrollo del código y las pruebas se hizo con ayuda de Claude, de Anthropic.
+The code and the experiments were developed with the help of Claude, by Anthropic.
