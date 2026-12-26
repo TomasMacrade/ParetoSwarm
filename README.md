@@ -15,7 +15,7 @@ It is a Python implementation of the algorithm from my undergraduate thesis (*te
 Requires Python 3.10 or later.
 
 ```bash
-pip install git+https://github.com/TomasMacrade/ParetoSwarm.git
+pip install paretoswarm
 ```
 
 ## Usage

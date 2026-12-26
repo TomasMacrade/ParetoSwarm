@@ -13,7 +13,7 @@ Implementa en Python el algoritmo de mi tesis de licenciatura, [*Detección auto
 Requiere Python 3.10 o posterior.
 
 ```bash
-pip install git+https://github.com/TomasMacrade/ParetoSwarm.git
+pip install paretoswarm
 ```
 
 ## Uso
