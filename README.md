@@ -154,7 +154,7 @@ El método combina técnicas ya publicadas:
 - Huang, Y. et al. (2019). [Generalized Pareto Model Based on Particle Swarm Optimization for Anomaly Detection](https://doi.org/10.1109/ACCESS.2019.2957806). *IEEE Access*, 7. Ajuste de la GPD con PSO.
 - Coles, S. (2001). *An Introduction to Statistical Modeling of Extreme Values*. Springer. Teoría general y tratamiento de la dependencia.
 
-Trabajo relacionado, no citado en la tesis:
+Trabajo relacionado, consultado para la tesis pero no citado en el texto:
 
 - Bader, B., Yan, J. y Zhang, X. (2018). [Automated threshold selection for extreme value analysis via ordered goodness-of-fit tests](https://doi.org/10.1214/17-AOAS1092). *Annals of Applied Statistics*, 12(1). Corrige además por hacer varios tests seguidos.
 
