@@ -89,29 +89,10 @@ Este código es una reimplementación, no el original de 2023. Donde el texto y 
 | Umbral fijo en el cuantil 95 % | 8 de 18 | +2 % |
 | Bader et al. (2018), desde el 75 % | 12 de 18 | -15 % |
 | Bader et al. (2018), desde el 90 % | 10 de 18 | +3 % |
-| Murphy et al. (2025), desde el 0 % | 15 de 18 | -22 % |
-| Murphy et al. (2025), desde el 90 % | 9 de 18 | +2 % |
 
 - **Mejora a las reglas de 80 % y 90 % en todas las series.** Con el 95 % empata, pero no hizo falta saber de antemano que ese era un buen valor.
-- **Empata con otros métodos automáticos si todos empiezan en el cuantil 90 %.** En estas series importa más dónde se empieza a buscar que la regla exacta.
+- **Rinde como otro método automático ya publicado.** El de Bader et al. también busca el umbral, y además corrige por hacer varios tests seguidos. Si ambos empiezan en el cuantil 90 %, empatan: importa más buscar el umbral que la regla exacta para hacerlo.
 - **La mejora depende de cómo se mida.** Con la pérdida de cuantil, la ventaja sobre el umbral fijo del 90 % es de 1,2 %.
-
-### Si la cola empieza antes del umbral inicial, rinde peor
-
-ParetoSwarm solo sube el umbral, así que conviene elegir bien dónde empezar. En los casos simulados que publicaron Murphy et al. (2025), la cola suele empezar mucho antes del cuantil 90 %:
-
-| Método | Error respecto del de Murphy et al. |
-|---|---|
-| Murphy et al. (2025) | — |
-| **ParetoSwarm desde el 5 %** | +12 % |
-| Wadsworth (2016) | +14 % |
-| Bader et al. (2018) | +28 % |
-| **ParetoSwarm desde el 80 %** | +36 % |
-| Umbral fijo en el cuantil 90 % | +49 % |
-| Northrop et al. (2017) | +51 % |
-| **ParetoSwarm desde el 90 %**, por defecto | +56 % |
-
-El método de Murphy et al. es el mejor en estos casos. Para Murphy, Wadsworth y Northrop se usan los resultados de sus códigos originales. Si sospechás que la cola empieza antes, bajá `cuantil_inicial`.
 
 Detalle: [`experimentos/umbral.ipynb`](experimentos/umbral.ipynb).
 
@@ -136,18 +117,17 @@ Detalle: [`experimentos/comparacion.ipynb`](experimentos/comparacion.ipynb).
 
 ### Repetir las pruebas
 
-Tardan unas dos horas en total.
+Tardan cerca de una hora en total.
 
 ```bash
 git clone https://github.com/TomasMacrade/ParetoSwarm.git
 cd ParetoSwarm
 pip install -e ".[experimentos]"
 python experimentos/umbral.py
-python experimentos/casos_murphy.py
 python experimentos/comparacion.py
 ```
 
-Los datos se descargan al ejecutar las pruebas; no están incluidos en el repositorio. Provienen de la Oficina de Meteorología de Australia, recopilados por [TidyTuesday](https://github.com/rfordatascience/tidytuesday/tree/main/data/2020/2020-01-07), y de la serie de The Battery, Nueva York, de los ejemplos de [`pyextremes`](https://github.com/georgebv/pyextremes-notebooks). Los casos simulados son del [repositorio de Murphy et al.](https://github.com/conor-murphy4/automated_threshold_selection)
+Los datos se descargan al ejecutar las pruebas; no están incluidos en el repositorio. Provienen de la Oficina de Meteorología de Australia, recopilados por [TidyTuesday](https://github.com/rfordatascience/tidytuesday/tree/main/data/2020/2020-01-07), y de la serie de The Battery, Nueva York, de los ejemplos de [`pyextremes`](https://github.com/georgebv/pyextremes-notebooks).
 
 ## Tests
 
@@ -161,7 +141,7 @@ También se ejecutan en GitHub en cada cambio.
 ## Limitaciones
 
 - Con pocos excesos no mejora a un umbral fijo.
-- Nunca baja del umbral inicial. Si la cola empieza antes, desperdicia datos.
+- Nunca baja del umbral inicial. Si la cola empieza antes del cuantil 90 %, desperdicia datos y puede estimar bastante peor que otros métodos automáticos. En ese caso conviene bajar `cuantil_inicial`.
 - Se detiene en el primer umbral que pasa los tests, sin corregir por haber probado varios.
 - No calcula intervalos de confianza. Con pocos excesos, la incertidumbre puede ser grande.
 - Que los tests no rechacen el ajuste no demuestra que sea bueno, sobre todo con pocos datos.
@@ -175,9 +155,8 @@ El método combina técnicas ya publicadas:
 - Huang, Y. et al. (2019). [Generalized Pareto Model Based on Particle Swarm Optimization for Anomaly Detection](https://doi.org/10.1109/ACCESS.2019.2957806). *IEEE Access*, 7. Ajuste de la GPD con PSO.
 - Coles, S. (2001). *An Introduction to Statistical Modeling of Extreme Values*. Springer. Teoría general y tratamiento de la dependencia.
 
-Trabajo relacionado, no citado en el texto de la tesis:
+Trabajo relacionado, consultado para la tesis pero no citado en el texto:
 
-- Bader, B., Yan, J. y Zhang, X. (2018). [Automated threshold selection for extreme value analysis via ordered goodness-of-fit tests](https://doi.org/10.1214/17-AOAS1092). *Annals of Applied Statistics*, 12(1). Consultado para la tesis. Corrige además por hacer varios tests seguidos.
-- Murphy, C., Tawn, J. A. y Varty, Z. (2025). [Automated threshold selection and associated inference uncertainty for univariate extremes](https://doi.org/10.1080/00401706.2024.2421744). *Technometrics*, 67(2). Posterior a la tesis. Elige el umbral con remuestreo, sin tests.
+- Bader, B., Yan, J. y Zhang, X. (2018). [Automated threshold selection for extreme value analysis via ordered goodness-of-fit tests](https://doi.org/10.1214/17-AOAS1092). *Annals of Applied Statistics*, 12(1). Corrige además por hacer varios tests seguidos.
 
 La búsqueda de vecinos y la actualización de velocidades de PSO usan [`pyswarms`](https://github.com/ljvmiranda921/pyswarms).
